@@ -1,7 +1,7 @@
 import { dailyNumber, dailySeed, levelSeed } from '../core/daily';
 import { DAILY_SPEC, generate, specForLevel } from '../core/generator';
 import { MAX_HEARTS, Session, type Mode } from '../core/session';
-import { dailyShareText, formatTime } from '../core/share';
+import { dailyShareText } from '../core/share';
 import { sfxBump, sfxClick, sfxLose, sfxShoo, sfxWin, setSoundEnabled, setSfxVolume, suspendAudio } from '../audio/sfx';
 import { duckMusic, pauseMusic, resumeMusic, setMusicVolume, startMusic, stopMusic } from '../audio/music';
 import { announce, describePiece, shooName } from '../features/a11y/announce';
@@ -9,7 +9,9 @@ import { BoardKeyboard } from '../features/a11y/keyboard';
 import { prefsOf, wantsReducedMotion, type Prefs } from '../features/settings/prefs';
 import { SettingsScreen } from '../features/settings/settings';
 import { bindTaps } from '../input/pointer';
-import { COACH_TIPS, pickCoachTip } from './coach';
+import { pickCoachTip } from './coach';
+import { fmtNum, fmtTime, resolveLocale, setLocale, t, tn } from '../i18n';
+import { applyLocale } from '../i18n/dom';
 import type { Board } from '../core/types';
 import { haptic, shareText } from '../platform/feedback';
 import { flush, persist, type SaveData } from '../platform/storage';
@@ -18,7 +20,8 @@ import { currentTheme } from '../render/theme';
 import { $, onTap, showScreen } from '../ui/dom';
 import { Collection } from '../features/progression/collection';
 import { completesChapter } from '../features/progression/economy';
-import { applyCosmetics, awardWin, hideAward, hudPrefix, renderHomeProgress, showAward } from '../features/progression/ui';
+import { applyCosmetics, awardWin, chapterTitle, hideAward, renderHomeProgress, showAward } from '../features/progression/ui';
+import { chapterOf } from '../features/progression/economy';
 import { todayKey } from '../features/clock';
 import { Retention } from '../features/retention';
 import { normalizeRetention } from '../features/stats/migrate';
@@ -32,7 +35,6 @@ export class Game {
   private session: Session | null = null;
   private dateKey = todayKey();
   private timerId = 0;
-  private coachDefault: string | null = null;
   private collection: Collection;
   /** Date key of the daily being played (today, or a past day from the archive). */
   private playKey = '';
@@ -122,11 +124,10 @@ export class Game {
     // A missed day breaks the streak unless a streak saver covers it (checked lazily on open).
     this.meta.reconcile(this.dateKey);
 
-    $('play-sub').textContent = `Level ${s.level}`;
     const n = dailyNumber(this.dateKey);
     const done = s.daily[this.dateKey];
-    $('daily-label').textContent = `Daily #${n}`;
-    $('daily-sub').textContent = done ? `Done ✓  ${formatTime(done.ms)} · tap to share` : 'New puzzle every day';
+    $('daily-label').textContent = t('daily', { n });
+    $('daily-sub').textContent = done ? t('home.dailyDone', { time: fmtTime(done.ms) }) : t('home.dailyNew');
     $('streak').textContent = this.meta.streakLine();
     renderHomeProgress(s);
   }
@@ -154,6 +155,7 @@ export class Game {
   private onPrefChanged(key: keyof Prefs, p: Prefs): void {
     persist(this.save);
     this.applyPrefs();
+    if (key === 'lang') this.relocalize();
     if (key === 'music') {
       if (p.music) startMusic();
       else stopMusic();
@@ -175,6 +177,15 @@ export class Game {
     this.renderer.setOptions({ colorBlind: p.colorBlind, highContrast: p.highContrast, reduceMotion: this.reduceMotion });
   }
 
+  /** Language changed in Settings: re-translate the markup and everything rendered from code. */
+  private relocalize(): void {
+    setLocale(resolveLocale(this.save.lang, navigator.languages ?? [navigator.language]));
+    applyLocale();
+    this.settings.render();
+    this.collection.relabel();
+    this.renderHome();
+  }
+
   // ---------- Play ----------
 
   private start(mode: Mode, key?: string): void {
@@ -193,7 +204,7 @@ export class Game {
         : generate(specForLevel(this.save.level), levelSeed(this.save.level));
     this.session = new Session(board, mode);
     $('result').hidden = true;
-    $('hud-title').textContent = mode === 'daily' ? Retention.label(this.playKey, this.archive) : `Level ${this.save.level}`;
+    $('hud-title').textContent = mode === 'daily' ? Retention.label(this.playKey, this.archive) : t('level', { n: this.save.level });
     $('coach').classList.toggle('gone', this.save.tutorialDone || mode === 'daily');
     this.coachMechanic(board);
     showScreen('play');
@@ -204,7 +215,7 @@ export class Game {
     this.startTimer();
     if (prefsOf(this.save).music) startMusic();
     if (this.viaKeys) $('board').focus();
-    announce(`${$('hud-title').textContent}. ${board.pieces.length} shoos to clear.`);
+    announce(tn('sr.start', board.pieces.length, { title: $('hud-title').textContent ?? '' }));
   }
 
   private onBoardTap(x: number, y: number): void {
@@ -218,13 +229,14 @@ export class Game {
     const ev = s.tap(r, c, performance.now());
     if (ev.kind === 'exit') {
       this.renderer.exit(ev.piece.id);
-      if (ev.combo > 0) this.renderer.comboPop(ev.piece.id, ev.combo + 1);
+      if (ev.combo > 0) this.renderer.comboPop(ev.piece.id, t('play.combo', { n: ev.combo + 1 }));
       this.feedback('shoo', ev.combo);
       const left = s.alive.size;
+      const shoo = shooName(ev.piece);
       announce(
         ev.won
-          ? `${shooName(ev.piece)} cleared. Board clear!`
-          : `${shooName(ev.piece)} cleared, ${left} left${ev.combo > 0 ? `, combo ×${ev.combo + 1}` : ''}.`,
+          ? t('sr.clearedWin', { shoo })
+          : tn('sr.cleared', left, { shoo }) + (ev.combo > 0 ? ` ${t('sr.combo', { n: ev.combo + 1 })}` : ''),
       );
       if (!this.save.tutorialDone && s.mode === 'endless' && s.alive.size < s.total) {
         this.save.tutorialDone = true;
@@ -241,18 +253,19 @@ export class Game {
     } else if (ev.kind === 'wake') {
       this.renderer.wake(ev.piece.id);
       this.feedback('click');
-      announce(`${shooName(ev.piece)} woke up. Tap again to send it.`);
+      announce(t('sr.woke', { shoo: shooName(ev.piece) }));
     } else if (ev.kind === 'locked') {
       this.renderer.shake(ev.piece.id);
       this.feedback('click');
-      announce(`${shooName(ev.piece)} is locked until its key leaves.`);
+      announce(t('sr.locked', { shoo: shooName(ev.piece) }));
     } else if (ev.kind === 'bump') {
       this.renderer.bump(ev.piece.id, ev.steps, ev.blocker);
       this.feedback('bump');
       const blocker = s.board.pieces.find((q) => q.id === ev.blocker);
+      const shoo = shooName(ev.piece);
       announce(
-        `${shooName(ev.piece)} is blocked${blocker ? ` by ${shooName(blocker)}` : ''}.` +
-          (s.usesHearts ? ` ${s.hearts} heart${s.hearts === 1 ? '' : 's'} left.` : ''),
+        (blocker ? t('sr.blockedBy', { shoo, other: shooName(blocker) }) : t('sr.blocked', { shoo })) +
+          (s.usesHearts ? ` ${tn('sr.heartsLeft', s.hearts)}` : ''),
       );
       $('hearts').classList.remove('hit', 'heal');
       void $('hearts').offsetWidth; // restart CSS animation
@@ -268,14 +281,13 @@ export class Game {
   /** One-time coach tip the first time a board has a new special piece (both modes). */
   private coachMechanic(board: Board): void {
     const coach = $('coach');
-    this.coachDefault ??= coach.innerHTML;
     const seen = this.save.seenKinds ?? [];
     const tip = pickCoachTip(board, seen);
     if (!tip) {
-      coach.innerHTML = this.coachDefault;
+      coach.textContent = t('coach.basics');
       return;
     }
-    coach.innerHTML = COACH_TIPS[tip];
+    coach.textContent = t(`coach.${tip}`);
     coach.classList.remove('gone');
     this.save.seenKinds = [...seen, tip];
     persist(this.save);
@@ -287,7 +299,7 @@ export class Game {
     this.feedback('click');
     this.renderer.hint(p.id);
     this.updateHud();
-    announce(`Hint: the ${describePiece(p)} in row ${p.r + 1}, column ${p.c + 1} can go.`);
+    announce(t('sr.hint', { piece: describePiece(p), r: p.r + 1, c: p.c + 1 }));
   }
 
   private useUndo(): void {
@@ -298,13 +310,13 @@ export class Game {
     if (u.kind === 'unexit') {
       this.renderer.unexit(u.piece.id);
       if (u.relocked !== undefined) this.renderer.relock(u.relocked);
-      announce(`Undone: ${shooName(u.piece)} is back${u.relocked !== undefined ? ' and its lock is shut again' : ''}. ${s.alive.size} left.`);
+      announce(tn(u.relocked !== undefined ? 'sr.undoRelock' : 'sr.undoShoo', s.alive.size, { shoo: shooName(u.piece) }));
     } else {
       this.renderer.unbump(u.piece.id);
       $('hearts').classList.remove('hit', 'heal');
       void $('hearts').offsetWidth;
       $('hearts').classList.add('heal');
-      announce(`Undone: heart refunded. ${s.hearts} hearts.`);
+      announce(tn('sr.undoHeart', s.hearts));
     }
     this.updateHud();
   }
@@ -312,30 +324,33 @@ export class Game {
   /** Screen-reader description of the keyboard focus cell. */
   private announceCell(r: number, c: number): void {
     const p = this.session?.pieceAt(r, c);
-    announce(`Row ${r + 1}, column ${c + 1}: ${p ? describePiece(p) : 'empty'}.`);
+    announce(t('sr.cell', { r: r + 1, c: c + 1, what: p ? describePiece(p) : t('sr.empty') }));
   }
 
   private updateHud(): void {
     const s = this.session;
     if (!s) return;
-    $('hud-sub').textContent = `${s.total - s.alive.size} / ${s.total}`;
-    if (s.mode === 'endless') $('hud-sub').prepend(hudPrefix(this.save.level));
+    const progress = { done: s.total - s.alive.size, total: s.total };
+    $('hud-sub').textContent =
+      s.mode === 'endless'
+        ? t('play.progressChapter', { ...progress, chapter: chapterTitle(chapterOf(this.save.level).index) })
+        : t('play.progress', progress);
     ($('btn-undo') as HTMLButtonElement).disabled = !s.canUndo;
     $('btn-undo').classList.toggle('spent', s.undoUsed);
     const hearts = $('hearts');
     if (s.usesHearts) {
       hearts.innerHTML = Array.from({ length: MAX_HEARTS }, (_, i) => `<span class="${i < s.hearts ? '' : 'lost'}">❤️</span>`).join('');
-      hearts.setAttribute('aria-label', `${s.hearts} of ${MAX_HEARTS} hearts left`);
+      hearts.setAttribute('aria-label', tn('play.heartsAria', s.hearts, { max: MAX_HEARTS }));
     } else {
-      hearts.textContent = s.bumps ? `💥 ${s.bumps}` : '';
-      hearts.setAttribute('aria-label', `${s.bumps} bumps`);
+      hearts.textContent = s.bumps ? `💥 ${fmtNum(s.bumps)}` : '';
+      hearts.setAttribute('aria-label', tn('play.bumpsAria', s.bumps));
     }
   }
 
   private startTimer(): void {
     this.stopTimer();
     const tick = (): void => {
-      if (this.session) $('timer').textContent = formatTime(this.session.elapsed(performance.now()));
+      if (this.session) $('timer').textContent = fmtTime(this.session.elapsed(performance.now()));
     };
     tick();
     this.timerId = window.setInterval(tick, 500);
@@ -363,9 +378,9 @@ export class Game {
       persist(this.save);
       this.openResult({
         stars,
-        title: ['', 'Cleared!', 'Nice!', 'Flawless!'][stars],
-        body: `${formatTime(ms)} · ${s.bumps} bump${s.bumps === 1 ? '' : 's'}${s.bestCombo > 1 ? ` · combo ×${s.bestCombo + 1}` : ''}`,
-        next: `Level ${this.save.level}`,
+        title: t((['result.cleared', 'result.cleared', 'result.nice', 'result.flawless'] as const)[stars]),
+        body: [fmtTime(ms), tn('bumps', s.bumps), ...(s.bestCombo > 1 ? [t('result.combo', { n: s.bestCombo + 1 })] : [])].join(t('sep')),
+        next: t('level', { n: this.save.level }),
         share: false,
       });
       showAward(this.save, award, cleared);
@@ -383,12 +398,15 @@ export class Game {
     const r = this.save.daily[this.playKey];
     if (!r) return;
     const st = stars ?? Math.max(1, 3 - r.bumps - r.hints);
-    const tail = r.archive || this.playKey !== this.dateKey ? 'From the archive — your streak is untouched.' : `🔥 ${this.save.streak}-day streak\nNew puzzle at midnight.`;
+    const tail =
+      r.archive || this.playKey !== this.dateKey
+        ? t('result.archiveTail')
+        : `${tn('streak.days', this.save.streak)}\n${t('result.midnight')}`;
     this.openResult({
       stars: st,
       title: Retention.label(this.playKey, !!r.archive),
-      body: `${formatTime(r.ms)} · ${r.bumps} bump${r.bumps === 1 ? '' : 's'}\n${tail}`,
-      next: 'Keep playing',
+      body: `${fmtTime(r.ms)}${t('sep')}${tn('bumps', r.bumps)}\n${tail}`,
+      next: t('result.keepPlaying'),
       share: true,
     });
   }
@@ -396,7 +414,7 @@ export class Game {
   private onLose(): void {
     this.stopTimer();
     this.feedback('lose');
-    this.openResult({ stars: 0, title: 'Out of hearts', body: 'The shoos win this round.\nSame board, fresh hearts?', next: 'Try again', share: false });
+    this.openResult({ stars: 0, title: t('result.lostTitle'), body: t('result.lostBody'), next: t('result.tryAgain'), share: false });
   }
 
   private openResult(o: { stars: number; title: string; body: string; next: string; share: boolean }): void {
@@ -433,7 +451,7 @@ export class Game {
       archive: !!r.archive,
     });
     const how = await shareText(text);
-    $('toast').textContent = how === 'copied' ? 'Copied to clipboard!' : how === 'failed' ? 'Could not share' : '';
+    $('toast').textContent = how === 'copied' ? t('result.copied') : how === 'failed' ? t('result.shareFailed') : '';
   }
 
   /** Save the outcome the moment a session ends (before any result animation), once per game. */

@@ -1,3 +1,4 @@
+import { isLocale, type LangPref } from '../../i18n';
 import { defaultSave, type SaveData } from '../../platform/storage';
 
 /** Fully-resolved player settings (SaveData stores them as optional fields). */
@@ -11,6 +12,7 @@ export interface Prefs {
   highContrast: boolean;
   largeUi: boolean;
   reduceMotion: 'system' | 'on' | 'off';
+  lang: LangPref;
 }
 
 export const PREF_DEFAULTS: Prefs = {
@@ -23,6 +25,7 @@ export const PREF_DEFAULTS: Prefs = {
   highContrast: false,
   largeUi: false,
   reduceMotion: 'system',
+  lang: 'system',
 };
 
 const KEYS = Object.keys(PREF_DEFAULTS) as Array<keyof Prefs>;
@@ -33,6 +36,7 @@ export function prefsOf(save: SaveData): Prefs {
     const v = save[k];
     if (v !== undefined && typeof v === typeof PREF_DEFAULTS[k]) (out as Record<string, unknown>)[k] = v;
   }
+  if (!isLocale(out.lang)) out.lang = 'system';
   return out;
 }
 

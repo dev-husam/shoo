@@ -1,0 +1,3 @@
+/* Home-screen name. The brand name "Shoo!" is kept in every language. */
+"CFBundleDisplayName" = "Shoo!";
+"CFBundleName" = "Shoo!";

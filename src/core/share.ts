@@ -1,11 +1,14 @@
+import { fmtTime, t, tn } from '../i18n';
+
 export const SHARE_URL = 'https://dev-husam.github.io/shoo/';
 
-export function formatTime(ms: number): string {
-  const s = Math.max(0, Math.round(ms / 1000));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-}
+/** m:ss in the current locale's digits (kept here for existing callers). */
+export const formatTime = fmtTime;
 
-/** Spoiler-free share card: one emoji per tap, 10 per row. */
+/**
+ * Spoiler-free share card: one emoji per tap, 10 per row. Text lines are translated;
+ * the "Shoo!" prefix, the emoji grid and the URL are identical in every language.
+ */
 export function dailyShareText(opts: {
   number: number;
   stars: number;
@@ -23,13 +26,13 @@ export function dailyShareText(opts: {
     rows.push(opts.log.slice(i, i + 10).map((v) => glyph[v] ?? '⬜').join(''));
   }
   const stars = '⭐'.repeat(opts.stars) + '☆'.repeat(3 - opts.stars);
-  const bits = [`${opts.bumps} bump${opts.bumps === 1 ? '' : 's'}`, formatTime(opts.ms)];
-  if (opts.hints) bits.push(`${opts.hints} hint${opts.hints === 1 ? '' : 's'}`);
+  const bits = [tn('bumps', opts.bumps), fmtTime(opts.ms)];
+  if (opts.hints) bits.push(tn('hints', opts.hints));
   return [
-    `Shoo! Daily #${opts.number}${opts.archive ? ' · archive' : ''} ${stars}`,
-    bits.join(' · '),
+    `${t(opts.archive ? 'share.titleArchive' : 'share.title', { n: opts.number })} ${stars}`,
+    bits.join(t('sep')),
     ...rows,
-    opts.streak > 1 && !opts.archive ? `🔥 ${opts.streak}-day streak` : '',
+    opts.streak > 1 && !opts.archive ? tn('streak.days', opts.streak) : '',
     SHARE_URL,
   ]
     .filter(Boolean)

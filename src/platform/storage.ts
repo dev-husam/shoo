@@ -20,6 +20,8 @@ export interface SaveData {
   largeUi?: boolean;
   /** 'system' follows prefers-reduced-motion; 'on'/'off' override it. */
   reduceMotion?: 'system' | 'on' | 'off';
+  /** UI language: a locale code, or 'system' (or missing) to follow the device. */
+  lang?: import('../i18n').LangPref;
   /** Daily results keyed by local date (YYYY-MM-DD). */
   daily: Record<string, DailyResult>;
   streak: number;

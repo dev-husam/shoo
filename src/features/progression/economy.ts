@@ -168,6 +168,7 @@ export function ownedCount(save: HasProgression): { owned: number; total: number
 // ---------- Chapters ----------
 
 export const CHAPTER_SIZE = 20;
+/** English reference names (dev/tests). The UI shows chapterTitle() from the i18n catalogue. */
 export const CHAPTER_NAMES = ['Meadow', 'Harbour', 'Orchard', 'Canyon', 'Lagoon', 'Tundra', 'Bazaar', 'Summit', 'Grove', 'Comet'] as const;
 
 export interface Chapter {

@@ -1,5 +1,7 @@
 # Store listing copy
 
+Translations: [`store/`](store/README.md) (Arabic, Spanish, French, Brazilian Portuguese).
+
 **App name:** Shoo! — Arrow Puzzle  (Play: 30 chars max · App Store: 30 chars max)
 **Subtitle (iOS, 30):** Clear the board, one tap a day
 **Short description (Play, 80):** Tap the little arrows off the board. Endless levels + a fresh daily puzzle.
