@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dailySeed, levelSeed } from '../src/core/daily';
+import { hashString } from '../src/core/rng';
 import { DAILY_SPEC, MECHANIC_LEVELS, generate, specForLevel } from '../src/core/generator';
 import { buildGrid, canLeave, pieceCells } from '../src/core/rules';
 import { MAX_HEARTS, Session } from '../src/core/session';
@@ -108,6 +109,9 @@ describe('mechanics: generator sweeps', () => {
     const a = generate(spec, levelSeed(5));
     const b = generate({ size: spec.size, fill: spec.fill, maxLen: spec.maxLen, attempts: spec.attempts }, levelSeed(5));
     expect(JSON.stringify(a)).toBe(JSON.stringify(b));
+    // Levels 1..7 are byte-identical to the pre-mechanics generator on main (hash captured from main@66a313b).
+    const early = Array.from({ length: 7 }, (_, i) => JSON.stringify(generate(specForLevel(i + 1), levelSeed(i + 1)))).join('|');
+    expect(hashString(early)).toBe(1952960974);
   });
 
   it('stays inside the 30 ms per-board generation budget', () => {
