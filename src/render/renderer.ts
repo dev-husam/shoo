@@ -1,5 +1,6 @@
 import { DC, DR, type Board, type Piece } from '../core/types';
 import { bump, clamp01, easeInCubic, easeOutBack } from './anim';
+import { drawKey, drawPadlock, drawSleepyEyes, drawStone, drawZ } from './kinds';
 import { Particles, Popups } from './particles';
 import { buildPatterns } from './patterns';
 import type { Theme } from './theme';
@@ -24,6 +25,10 @@ interface Fx {
   spawnAt?: number;
   /** Hint pulse start. */
   hintAt?: number;
+  /** Sleepy shoo woke up: a little hop. */
+  wakeAt?: number;
+  /** Lock opened: padlock pops off. */
+  unlockAt?: number;
   /** Undo: slides back onto the board (reverse of exit). */
   returnAt?: number;
 }
@@ -33,6 +38,16 @@ const BUMP_MS = 300;
 const SHAKE_MS = 260;
 const SPAWN_MS = 420;
 const HINT_MS = 1400;
+const WAKE_MS = 320;
+const UNLOCK_MS = 420;
+
+/** Optional cosmetic layer (skins, see src/features/cosmetics). The default skin has no hooks. */
+export interface SkinPainter {
+  /** Decorates the body; ctx is clipped to the body shape. */
+  body?(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, p: Piece, cell: number): void;
+  /** Replaces the face: head-local space, origin at head-cell centre, −y = travel direction, s = cell size. */
+  head?(ctx: CanvasRenderingContext2D, s: number, p: Piece, theme: Theme, asleep: boolean): void;
+}
 const RETURN_MS = 420;
 const BOARD_SHAKE_MS = 280;
 const DASH = [6, 5];
@@ -54,9 +69,13 @@ export class Renderer {
   private board: Board | null = null;
   private gone = new Set<number>();
   private fx = new Map<number, Fx>();
+  /** Sleepy shoos still asleep, and locks still shut (static glyphs, no idle animation). */
+  private asleep = new Set<number>();
+  private shut = new Set<number>();
   private raf = 0;
   private dirty = false;
   private paused = false;
+  private skin: SkinPainter = {};
   private particles = new Particles();
   private popups = new Popups();
   private opts: RenderOptions = { colorBlind: false, highContrast: false, reduceMotion: false };
@@ -77,6 +96,11 @@ export class Renderer {
 
   setTheme(t: Theme): void {
     this.theme = t;
+    this.invalidate();
+  }
+
+  setSkin(skin: SkinPainter): void {
+    this.skin = skin;
     this.invalidate();
   }
 
@@ -117,6 +141,15 @@ export class Renderer {
     this.invalidate();
   }
 
+  /** Undo of a key's clear: its lock shuts again. */
+  relock(id: number): void {
+    const f = this.fxOf(id);
+    f.unlockAt = undefined;
+    this.shut.add(id);
+    f.shakeAt = performance.now();
+    this.invalidate();
+  }
+
   /** Undo of a clear: the piece glides back in along its path. */
   unexit(id: number): void {
     this.gone.delete(id);
@@ -143,6 +176,8 @@ export class Renderer {
     this.board = board;
     this.gone.clear();
     this.fx.clear();
+    this.asleep = new Set(board.pieces.filter((p) => p.kind === 'sleepy').map((p) => p.id));
+    this.shut = new Set(board.pieces.filter((p) => p.kind === 'lock').map((p) => p.id));
     this.particles.clear();
     this.popups.clear();
     this.focus = null;
@@ -172,6 +207,23 @@ export class Renderer {
     Object.assign(this.fxOf(id), { bumpAt: now, bumpSteps: steps });
     if (blocker >= 0) this.fxOf(blocker).shakeAt = now + BUMP_MS * 0.4;
     if (!this.opts.reduceMotion) this.boardShakeAt = now + BUMP_MS * 0.4;
+    this.invalidate();
+  }
+
+  wake(id: number): void {
+    this.asleep.delete(id);
+    this.fxOf(id).wakeAt = performance.now();
+    this.invalidate();
+  }
+
+  unlock(id: number): void {
+    this.fxOf(id).unlockAt = performance.now();
+    this.invalidate();
+  }
+
+  /** Harmless "nope" wiggle (locked shoo, stone). */
+  shake(id: number): void {
+    this.fxOf(id).shakeAt = performance.now();
     this.invalidate();
   }
 
@@ -334,7 +386,23 @@ export class Renderer {
         } else f.hintAt = undefined;
       }
 
-      this.drawPiece(p, dx, dy, scale, alpha, hintGlow);
+      if (f?.wakeAt !== undefined) {
+        const t = clamp01((now - f.wakeAt) / WAKE_MS);
+        scale *= 1 + Math.sin(t * Math.PI) * 0.14;
+        if (t < 1) animating = true;
+        else f.wakeAt = undefined;
+      }
+      let open = 0;
+      if (f?.unlockAt !== undefined) {
+        open = clamp01((now - f.unlockAt) / UNLOCK_MS);
+        if (open < 1) animating = true;
+        else {
+          f.unlockAt = undefined;
+          this.shut.delete(p.id);
+        }
+      }
+
+      this.drawPiece(p, dx, dy, scale, alpha, hintGlow, open);
     }
 
     if (this.focus) {
@@ -353,8 +421,9 @@ export class Renderer {
     return animating;
   }
 
-  private drawPiece(p: Piece, dx: number, dy: number, scale: number, alpha: number, glow: number): void {
+  private drawPiece(p: Piece, dx: number, dy: number, scale: number, alpha: number, glow: number, open = 0): void {
     if (scale <= 0.01) return;
+    if (p.kind === 'stone') return this.drawStonePiece(p, dx, dy, scale);
     const { ctx, cell, theme } = this;
     const pad = cell * 0.12;
     // Bounding box of the piece cells.
@@ -394,11 +463,13 @@ export class Renderer {
     ctx.fillStyle = theme.pieces[p.color];
     roundRect(ctx, x, y, w, h, rad);
     ctx.fill();
-    if (this.opts.highContrast) {
-      ctx.strokeStyle = theme.ink;
-      ctx.lineWidth = Math.max(2, cell * 0.05);
-      ctx.stroke();
+    if (this.skin.body) {
+      ctx.save();
+      ctx.clip();
+      this.skin.body(ctx, x, y, w, h, p, cell);
+      ctx.restore();
     }
+    // Colour-blind pattern over any skin decoration (skins may change the hue, never the pattern).
     const pat = this.patterns[p.color];
     if (pat) {
       // Pattern space follows the piece so stripes don't slide while it moves.
@@ -409,6 +480,14 @@ export class Renderer {
       ctx.fill();
       ctx.restore();
     }
+    if (this.opts.highContrast) {
+      ctx.strokeStyle = theme.ink;
+      ctx.lineWidth = Math.max(2, cell * 0.05);
+      roundRect(ctx, x, y, w, h, rad); // skins may have replaced the current path
+      ctx.stroke();
+    }
+    const asleep = this.asleep.has(p.id);
+    this.drawKindGlyphs(p, x, y, w, dx, dy, alpha, asleep, open);
 
     // Head: chevron + eyes, in local space rotated to dir.
     const hx = this.ox + (p.c + 0.5) * cell + dx;
@@ -416,6 +495,11 @@ export class Renderer {
     ctx.translate(hx, hy);
     ctx.rotate((p.dir * Math.PI) / 2); // local "up" = travel direction
     const s = cell;
+    if (this.skin.head) {
+      this.skin.head(ctx, s, p, theme, asleep);
+      ctx.restore();
+      return;
+    }
     // Chevron at the front.
     ctx.strokeStyle = 'rgba(255,255,255,0.95)';
     ctx.lineWidth = s * 0.085;
@@ -426,8 +510,9 @@ export class Renderer {
     ctx.lineTo(0, -s * 0.27);
     ctx.lineTo(s * 0.16, -s * 0.12);
     ctx.stroke();
-    // Eyes behind the chevron.
-    for (const ex of [-0.12, 0.12]) {
+    // Eyes behind the chevron (closed while a sleepy shoo naps).
+    if (asleep) drawSleepyEyes(ctx, theme, s);
+    else for (const ex of [-0.12, 0.12]) {
       ctx.fillStyle = '#FFFFFF';
       ctx.beginPath();
       ctx.arc(ex * s, s * 0.07, s * 0.085, 0, Math.PI * 2);
@@ -439,9 +524,44 @@ export class Renderer {
     }
     ctx.restore();
   }
+
+  /** Upright badges for lock/key and the sleepy "z", drawn in board space over the body. */
+  private drawKindGlyphs(p: Piece, x: number, y: number, w: number, dx: number, dy: number, alpha: number, asleep: boolean, open: number): void {
+    const { ctx, cell, theme } = this;
+    if (p.kind === 'lock' && this.shut.has(p.id)) {
+      // Padlock sits on the tail cell, away from the face.
+      const tx = this.ox + (p.c - DC[p.dir] * (p.len - 1) + 0.5) * cell + dx;
+      const ty = this.oy + (p.r - DR[p.dir] * (p.len - 1) + 0.5) * cell + dy;
+      ctx.save();
+      ctx.globalAlpha = alpha * (1 - open);
+      ctx.translate(tx, ty);
+      ctx.scale(1 + open * 0.5, 1 + open * 0.5);
+      drawPadlock(ctx, theme, 0, -open * cell * 0.3, cell, theme.pieces[p.color], open);
+      ctx.restore();
+    } else if (p.kind === 'key') {
+      drawKey(ctx, theme, x + w - cell * 0.04, y + cell * 0.04, cell, theme.pieces[p.color]);
+    } else if (asleep) {
+      ctx.save();
+      drawZ(ctx, theme, x + w + cell * 0.02, y - cell * 0.02, cell);
+      ctx.restore();
+    }
+  }
+
+  private drawStonePiece(p: Piece, dx: number, dy: number, scale: number): void {
+    const { ctx, cell } = this;
+    const pad = cell * 0.1;
+    const w = cell - pad * 2;
+    const x = this.ox + p.c * cell + pad + dx;
+    const y = this.oy + p.r * cell + pad + dy;
+    ctx.save();
+    ctx.translate(x + w / 2, y + w / 2);
+    ctx.scale(scale, scale);
+    drawStone(ctx, this.theme, -w / 2, -w / 2, w, cell);
+    ctx.restore();
+  }
 }
 
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+export function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
   const rr = Math.min(r, w / 2, h / 2);
   ctx.beginPath();
   ctx.moveTo(x + rr, y);

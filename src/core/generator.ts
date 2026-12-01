@@ -1,4 +1,4 @@
-import { mulberry32, randInt, type Rng } from './rng';
+import { hashString, mulberry32, randInt, type Rng } from './rng';
 import { analyze } from './solver';
 import { DC, DR, type Board, type Dir, type GenSpec, type Piece } from './types';
 
@@ -17,6 +17,19 @@ function buildOnce(spec: GenSpec, rng: Rng): Board {
   let covered = 0;
   let tries = 0;
   const maxTries = size * size * 60;
+
+  // Stones go in first: every later piece then rejects exit rays through them, so a stone
+  // can never strand a shoo. They take the lowest ids and don't count towards fill.
+  // (No RNG is consumed when there are none, so stone-free specs generate the same boards.)
+  for (let s = 0, guard = 0; s < (spec.stones ?? 0) && guard < 50; guard++) {
+    const inset = size >= 5 ? 1 : 0; // interior cells constrain more than edge ones
+    const r = randInt(rng, inset, size - 1 - inset);
+    const c = randInt(rng, inset, size - 1 - inset);
+    if (grid[r * size + c] !== -1) continue;
+    grid[r * size + c] = pieces.length;
+    pieces.push({ id: pieces.length, dir: 0, r, c, len: 1, color: 0, kind: 'stone' });
+    s++;
+  }
 
   while (covered < target && tries++ < maxTries) {
     const dir = randInt(rng, 0, 3) as Dir;
@@ -70,7 +83,58 @@ export function generate(spec: GenSpec, seed: number): Board {
       best = b;
     }
   }
-  return best ?? buildOnce(spec, rng);
+  const board = best ?? buildOnce(spec, rng);
+  addMechanics(board, spec, seed);
+  return board;
+}
+
+/**
+ * Turns some plain shoos into sleepy / lock / key pieces on the chosen board.
+ * Uses its own RNG stream so boards without mechanics stay byte-identical.
+ *
+ * Solvability: insertion order i is removed in reverse, so a key must be inserted AFTER its
+ * lock (j > i). When the lock's turn comes in the reverse order its key is already gone, and
+ * the key itself was accepted with a ray clear of everything before it — including the lock.
+ */
+function addMechanics(board: Board, spec: GenSpec, seed: number): void {
+  const nLocks = spec.locks ?? 0;
+  const nSleepy = spec.sleepy ?? 0;
+  if (!nLocks && !nSleepy) return;
+  const rng = mulberry32(seed ^ 0x5ee9b0a7);
+  const plain = (p: Piece): boolean => p.kind === undefined;
+  const pick = <T>(xs: T[]): T => xs[randInt(rng, 0, xs.length - 1)];
+
+  for (let n = 0; n < nLocks; n++) {
+    const ps = board.pieces;
+    // Keys: plain 1-cell shoos with at least one plain multi-cell shoo inserted before them.
+    const keys = ps.filter((k) => plain(k) && k.len === 1 && ps.some((l) => l.id < k.id && plain(l) && l.len > 1));
+    if (!keys.length) break;
+    const key = pick(keys);
+    const lock = pick(ps.filter((l) => l.id < key.id && plain(l) && l.len > 1));
+    lock.kind = 'lock';
+    lock.key = key.id;
+    key.kind = 'key';
+    key.color = lock.color; // matching colours make the pair readable
+  }
+
+  const cands = board.pieces.filter(plain);
+  for (let n = 0; n < nSleepy && cands.length; n++) {
+    const i = randInt(rng, 0, cands.length - 1);
+    cands[i].kind = 'sleepy';
+    cands.splice(i, 1);
+  }
+}
+
+/** Deterministic 0..1 roll per level, so a mechanic shows up on most (not all) levels. */
+const roll = (level: number, salt: string): number => hashString(`shoo-mix:${salt}:${level}`) / 4294967296;
+
+/** Mechanics are introduced gradually: sleepy at 8, stones at 14, locks at 20. */
+export const MECHANIC_LEVELS = { sleepy: 8, stones: 14, locks: 20 } as const;
+
+function mechanicCount(level: number, from: number, every: number, cap: number, chance: number, salt: string): number {
+  if (level < from) return 0;
+  if (level > from && roll(level, salt) > chance) return 0; // the intro level always has it
+  return Math.min(cap, 1 + Math.floor((level - from) / every));
 }
 
 /** Difficulty curve for endless mode. */
@@ -81,7 +145,11 @@ export function specForLevel(level: number): GenSpec {
     fill: Math.min(0.92, 0.62 + level * 0.012),
     maxLen: level < 3 ? 2 : 3,
     attempts: Math.min(40, 8 + level),
+    sleepy: mechanicCount(level, MECHANIC_LEVELS.sleepy, 12, 3, 0.75, 'sleepy'),
+    stones: mechanicCount(level, MECHANIC_LEVELS.stones, 15, 3, 0.6, 'stones'),
+    locks: mechanicCount(level, MECHANIC_LEVELS.locks, 25, 2, 0.6, 'locks'),
   };
 }
 
-export const DAILY_SPEC: GenSpec = { size: 8, fill: 0.9, maxLen: 3, attempts: 40 };
+/** Daily: a light mix of every mechanic. */
+export const DAILY_SPEC: GenSpec = { size: 8, fill: 0.9, maxLen: 3, attempts: 40, sleepy: 2, stones: 1, locks: 1 };

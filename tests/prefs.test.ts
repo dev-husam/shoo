@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PREF_DEFAULTS, prefsOf, resetProgress, wantsReducedMotion } from '../src/features/settings/prefs';
 import { defaultSave } from '../src/platform/storage';
+import { normalizeRetention } from '../src/features/stats/migrate';
 
 describe('prefs', () => {
   it('fills defaults for old saves and ignores bad types', () => {
@@ -27,5 +28,17 @@ describe('prefs', () => {
     expect(s.sound).toBe(false);
     expect(s.colorBlind).toBe(true);
     expect('coins' in s).toBe(false);
+  });
+
+  it('reset clears coins, cosmetics, stats and achievements; retention re-normalises cleanly', () => {
+    const s = { ...defaultSave(), level: 9, progression: { coins: 120, owned: ['skin:bee'], skin: 'bee' }, achievements: { first: '2026-11-30' } };
+    normalizeRetention(s);
+    expect(s.stats).toBeDefined();
+    resetProgress(s);
+    expect(s.progression).toBeUndefined();
+    expect(s.stats).toBeUndefined();
+    normalizeRetention(s);
+    expect(s.achievements).toEqual({});
+    expect(s.stats).toBeDefined();
   });
 });

@@ -1,4 +1,4 @@
-import { dailyNumber, dailySeed, levelSeed, localDateKey, prevDateKey } from '../core/daily';
+import { dailyNumber, dailySeed, levelSeed } from '../core/daily';
 import { DAILY_SPEC, generate, specForLevel } from '../core/generator';
 import { MAX_HEARTS, Session, type Mode } from '../core/session';
 import { dailyShareText, formatTime } from '../core/share';
@@ -9,11 +9,20 @@ import { BoardKeyboard } from '../features/a11y/keyboard';
 import { prefsOf, wantsReducedMotion, type Prefs } from '../features/settings/prefs';
 import { SettingsScreen } from '../features/settings/settings';
 import { bindTaps } from '../input/pointer';
+import { COACH_TIPS, pickCoachTip } from './coach';
+import type { Board } from '../core/types';
 import { haptic, shareText } from '../platform/feedback';
 import { flush, persist, type SaveData } from '../platform/storage';
 import { Renderer } from '../render/renderer';
 import { currentTheme } from '../render/theme';
 import { $, onTap, showScreen } from '../ui/dom';
+import { Collection } from '../features/progression/collection';
+import { completesChapter } from '../features/progression/economy';
+import { applyCosmetics, awardWin, hideAward, hudPrefix, renderHomeProgress, showAward } from '../features/progression/ui';
+import { todayKey } from '../features/clock';
+import { Retention } from '../features/retention';
+import { normalizeRetention } from '../features/stats/migrate';
+import type { Outcome } from '../features/stats/stats';
 
 const REDUCE_MQ = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -21,8 +30,15 @@ const REDUCE_MQ = matchMedia('(prefers-reduced-motion: reduce)');
 export class Game {
   private renderer: Renderer;
   private session: Session | null = null;
-  private dateKey = localDateKey();
+  private dateKey = todayKey();
   private timerId = 0;
+  private coachDefault: string | null = null;
+  private collection: Collection;
+  /** Date key of the daily being played (today, or a past day from the archive). */
+  private playKey = '';
+  private archive = false;
+  private recorded = false;
+  private meta: Retention;
   private settings: SettingsScreen;
   private keyboard: BoardKeyboard;
   private reduceMotion = false;
@@ -45,6 +61,9 @@ export class Game {
     this.settings = new SettingsScreen(save, {
       changed: (key, p) => this.onPrefChanged(key, p),
       reset: () => {
+        // Refill the stats/achievement fields the reset cleared, and drop equipped cosmetics.
+        normalizeRetention(this.save);
+        this.onCosmetics(false);
         flush(this.save);
         this.feedback('click');
       },
@@ -70,6 +89,16 @@ export class Game {
     onTap($('btn-hint'), () => this.useHint());
     onTap($('btn-next'), () => this.onNext());
     onTap($('btn-share'), () => void this.share());
+    this.meta = new Retention(save, {
+      playDaily: (key) => this.start('daily', key),
+      goHome: () => this.goHome(),
+      click: () => this.feedback('click'),
+    });
+
+    this.collection = new Collection(save, () => this.onCosmetics(), () => this.feedback('click'), () => this.goHome());
+    onTap($('btn-collection'), () => this.collection.open());
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.onCosmetics(false));
+    applyCosmetics(save, this.renderer);
     onTap($('btn-settings'), () => this.openSettings());
     onTap($('btn-settings-back'), () => this.goHome());
     onTap($('btn-undo'), () => this.useUndo());
@@ -77,25 +106,35 @@ export class Game {
     this.renderHome();
   }
 
+  /** Equipped skin/theme changed (or system dark mode flipped): re-apply and save. */
+  private onCosmetics(save = true): void {
+    applyCosmetics(this.save, this.renderer);
+    this.collection.refresh();
+    if (save) this.meta.check(); // e.g. "first skin bought"
+    if (save) flush(this.save);
+  }
+
   // ---------- Home ----------
 
   private renderHome(): void {
-    this.dateKey = localDateKey();
+    this.dateKey = todayKey();
     const s = this.save;
-    // A missed day breaks the streak (checked lazily on open).
-    if (s.lastDaily && s.lastDaily !== this.dateKey && s.lastDaily !== prevDateKey(this.dateKey)) s.streak = 0;
+    // A missed day breaks the streak unless a streak saver covers it (checked lazily on open).
+    this.meta.reconcile(this.dateKey);
 
     $('play-sub').textContent = `Level ${s.level}`;
     const n = dailyNumber(this.dateKey);
     const done = s.daily[this.dateKey];
     $('daily-label').textContent = `Daily #${n}`;
     $('daily-sub').textContent = done ? `Done ✓  ${formatTime(done.ms)} · tap to share` : 'New puzzle every day';
-    $('streak').textContent = s.streak > 0 ? `🔥 ${s.streak}-day streak${s.bestStreak > s.streak ? ` · best ${s.bestStreak}` : ''}` : '';
+    $('streak').textContent = this.meta.streakLine();
+    renderHomeProgress(s);
   }
 
   private goHome(): void {
     this.feedback('click');
     this.stopTimer();
+    if (this.session && !this.session.over && this.session.alive.size < this.session.total) this.record('quit');
     this.session = null;
     $('result').hidden = true;
     this.renderer.setPaused(true);
@@ -138,21 +177,25 @@ export class Game {
 
   // ---------- Play ----------
 
-  private start(mode: Mode): void {
+  private start(mode: Mode, key?: string): void {
     this.feedback('click');
-    this.dateKey = localDateKey();
-    if (mode === 'daily' && this.save.daily[this.dateKey]) {
+    this.dateKey = todayKey();
+    this.playKey = key ?? this.dateKey;
+    this.archive = mode === 'daily' && this.playKey !== this.dateKey;
+    this.recorded = false;
+    if (mode === 'daily' && this.save.daily[this.playKey]) {
       this.showDailyDone();
       return;
     }
     const board =
       mode === 'daily'
-        ? generate(DAILY_SPEC, dailySeed(this.dateKey))
+        ? generate(DAILY_SPEC, dailySeed(this.playKey))
         : generate(specForLevel(this.save.level), levelSeed(this.save.level));
     this.session = new Session(board, mode);
     $('result').hidden = true;
-    $('hud-title').textContent = mode === 'daily' ? `Daily #${dailyNumber(this.dateKey)}` : `Level ${this.save.level}`;
+    $('hud-title').textContent = mode === 'daily' ? Retention.label(this.playKey, this.archive) : `Level ${this.save.level}`;
     $('coach').classList.toggle('gone', this.save.tutorialDone || mode === 'daily');
+    this.coachMechanic(board);
     showScreen('play');
     this.renderer.setPaused(false);
     this.renderer.load(board);
@@ -189,10 +232,20 @@ export class Game {
         persist(this.save);
       }
       if (ev.won) {
+        this.record('win');
         this.renderer.celebrate();
         // Let the confetti fly before the result card covers the board.
         setTimeout(() => this.onWin(), this.reduceMotion ? 420 : 900);
       }
+      if (ev.unlocked !== undefined) this.renderer.unlock(ev.unlocked);
+    } else if (ev.kind === 'wake') {
+      this.renderer.wake(ev.piece.id);
+      this.feedback('click');
+      announce(`${shooName(ev.piece)} woke up. Tap again to send it.`);
+    } else if (ev.kind === 'locked') {
+      this.renderer.shake(ev.piece.id);
+      this.feedback('click');
+      announce(`${shooName(ev.piece)} is locked until its key leaves.`);
     } else if (ev.kind === 'bump') {
       this.renderer.bump(ev.piece.id, ev.steps, ev.blocker);
       this.feedback('bump');
@@ -204,9 +257,28 @@ export class Game {
       $('hearts').classList.remove('hit', 'heal');
       void $('hearts').offsetWidth; // restart CSS animation
       $('hearts').classList.add('hit');
-      if (ev.lost) setTimeout(() => this.onLose(), 450);
+      if (ev.lost) {
+        this.record('loss');
+        setTimeout(() => this.onLose(), 450);
+      }
     }
     this.updateHud();
+  }
+
+  /** One-time coach tip the first time a board has a new special piece (both modes). */
+  private coachMechanic(board: Board): void {
+    const coach = $('coach');
+    this.coachDefault ??= coach.innerHTML;
+    const seen = this.save.seenKinds ?? [];
+    const tip = pickCoachTip(board, seen);
+    if (!tip) {
+      coach.innerHTML = this.coachDefault;
+      return;
+    }
+    coach.innerHTML = COACH_TIPS[tip];
+    coach.classList.remove('gone');
+    this.save.seenKinds = [...seen, tip];
+    persist(this.save);
   }
 
   private useHint(): void {
@@ -225,13 +297,14 @@ export class Game {
     this.feedback('click');
     if (u.kind === 'unexit') {
       this.renderer.unexit(u.piece.id);
-      announce(`Undone: ${shooName(u.piece)} is back. ${s.alive.size} left.`);
+      if (u.relocked !== undefined) this.renderer.relock(u.relocked);
+      announce(`Undone: ${shooName(u.piece)} is back${u.relocked !== undefined ? ' and its lock is shut again' : ''}. ${s.alive.size} left.`);
     } else {
       this.renderer.unbump(u.piece.id);
       $('hearts').classList.remove('hit', 'heal');
       void $('hearts').offsetWidth;
       $('hearts').classList.add('heal');
-      announce(s.usesHearts ? `Undone: heart refunded. ${s.hearts} hearts.` : 'Undone: bump removed.');
+      announce(`Undone: heart refunded. ${s.hearts} hearts.`);
     }
     this.updateHud();
   }
@@ -246,6 +319,7 @@ export class Game {
     const s = this.session;
     if (!s) return;
     $('hud-sub').textContent = `${s.total - s.alive.size} / ${s.total}`;
+    if (s.mode === 'endless') $('hud-sub').prepend(hudPrefix(this.save.level));
     ($('btn-undo') as HTMLButtonElement).disabled = !s.canUndo;
     $('btn-undo').classList.toggle('spent', s.undoUsed);
     const hearts = $('hearts');
@@ -282,6 +356,8 @@ export class Game {
     const stars = s.stars();
 
     if (s.mode === 'endless') {
+      const cleared = this.save.level;
+      const award = awardWin(this.save, { stars, bestCombo: s.bestCombo, chapterDone: completesChapter(cleared) });
       this.save.level++;
       this.save.bestLevel = Math.max(this.save.bestLevel, this.save.level);
       persist(this.save);
@@ -292,26 +368,26 @@ export class Game {
         next: `Level ${this.save.level}`,
         share: false,
       });
+      showAward(this.save, award, cleared);
     } else {
-      const key = this.dateKey;
-      if (this.save.lastDaily === prevDateKey(key)) this.save.streak++;
-      else if (this.save.lastDaily !== key) this.save.streak = 1;
-      this.save.lastDaily = key;
-      this.save.bestStreak = Math.max(this.save.bestStreak, this.save.streak);
-      this.save.daily[key] = { bumps: s.bumps, hints: s.hints, ms, log: s.log.slice() };
+      // Daily result + streak were saved by record('win') the moment the board cleared.
+      // Archive plays earn star/combo coins but not the once-a-day Daily bonus.
+      const award = awardWin(this.save, { stars, bestCombo: s.bestCombo, daily: !this.archive });
       flush(this.save);
       this.showDailyDone(stars);
+      showAward(this.save, award);
     }
   }
 
   private showDailyDone(stars?: number): void {
-    const r = this.save.daily[this.dateKey];
+    const r = this.save.daily[this.playKey];
     if (!r) return;
     const st = stars ?? Math.max(1, 3 - r.bumps - r.hints);
+    const tail = r.archive || this.playKey !== this.dateKey ? 'From the archive — your streak is untouched.' : `🔥 ${this.save.streak}-day streak\nNew puzzle at midnight.`;
     this.openResult({
       stars: st,
-      title: `Daily #${dailyNumber(this.dateKey)}`,
-      body: `${formatTime(r.ms)} · ${r.bumps} bump${r.bumps === 1 ? '' : 's'}\n🔥 ${this.save.streak}-day streak\nNew puzzle at midnight.`,
+      title: Retention.label(this.playKey, !!r.archive),
+      body: `${formatTime(r.ms)} · ${r.bumps} bump${r.bumps === 1 ? '' : 's'}\n${tail}`,
       next: 'Keep playing',
       share: true,
     });
@@ -329,7 +405,9 @@ export class Game {
     $('result-body').textContent = o.body;
     $('btn-next').textContent = o.next;
     $('btn-share').hidden = !o.share;
+    $('btn-to-archive').hidden = !o.share;
     $('toast').textContent = '';
+    hideAward();
     $('result').hidden = false;
     $('btn-next').focus({ preventScroll: true });
   }
@@ -342,19 +420,45 @@ export class Game {
   }
 
   private async share(): Promise<void> {
-    const r = this.save.daily[this.dateKey];
+    const r = this.save.daily[this.playKey];
     if (!r) return;
     const text = dailyShareText({
-      number: dailyNumber(this.dateKey),
+      number: dailyNumber(this.playKey),
       stars: Math.max(1, 3 - r.bumps - r.hints),
       bumps: r.bumps,
       hints: r.hints,
       ms: r.ms,
       streak: this.save.streak,
       log: r.log,
+      archive: !!r.archive,
     });
     const how = await shareText(text);
     $('toast').textContent = how === 'copied' ? 'Copied to clipboard!' : how === 'failed' ? 'Could not share' : '';
+  }
+
+  /** Save the outcome the moment a session ends (before any result animation), once per game. */
+  private record(outcome: Outcome): void {
+    const s = this.session;
+    if (!s || this.recorded) return;
+    this.recorded = true;
+    const ms = s.elapsed(performance.now());
+    if (outcome === 'win' && s.mode === 'daily' && !this.save.daily[this.playKey]) {
+      this.save.daily[this.playKey] = { bumps: s.bumps, hints: s.hints, ms, log: s.log.slice(), ...(this.archive ? { archive: true } : {}) };
+      if (!this.archive) this.meta.completeDaily(this.playKey);
+    }
+    this.meta.recordGame({
+      mode: s.mode === 'daily' ? (this.archive ? 'archive' : 'daily') : 'endless',
+      outcome,
+      size: s.board.size,
+      ms,
+      bumps: s.bumps,
+      hints: s.hints,
+      cleared: s.total - s.alive.size,
+      combo: s.bestCombo + 1,
+      level: s.mode === 'endless' ? this.save.level : undefined,
+      locks: s.board.pieces.filter((p) => p.kind === 'key' && !s.alive.has(p.id)).length,
+      wakes: s.awake.size,
+    });
   }
 
   // ---------- Platform ----------

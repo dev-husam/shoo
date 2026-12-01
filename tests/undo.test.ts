@@ -57,14 +57,14 @@ describe('undo', () => {
     expect(e.kind === 'exit' && e.combo).toBe(1);
   });
 
-  it('refunds a bump and its heart, once per level', () => {
+  it('refunds a bump heart once per level, but the bump still counts (no reward farming)', () => {
     const s = new Session(tiny(), 'endless');
     s.tap(0, 0, 0);
     expect(s.hearts).toBe(MAX_HEARTS - 1);
     expect(s.undo()).toEqual({ kind: 'unbump', piece: s.board.pieces[0] });
     expect(s.hearts).toBe(MAX_HEARTS);
-    expect(s.bumps).toBe(0);
-    expect(s.stars()).toBe(3);
+    expect(s.bumps).toBe(1);
+    expect(s.stars()).toBe(2);
     s.tap(0, 0, 10);
     expect(s.canUndo).toBe(false);
     expect(s.undo()).toBeNull();
@@ -80,11 +80,53 @@ describe('undo', () => {
   });
 
   it('hints do not change what undo reverses', () => {
-    const s = new Session(tiny(), 'daily');
+    const s = new Session(tiny(), 'endless');
     s.tap(0, 0, 0); // bump
     s.hint();
     expect(s.undo()?.kind).toBe('unbump');
     expect(s.log).toEqual([0, 2, LOG_UNDO]);
+  });
+
+  it('daily has no hearts, so a bump there is not undoable (a clear still is)', () => {
+    const s = new Session(tiny(), 'daily');
+    s.tap(0, 0, 0);
+    expect(s.canUndo).toBe(false);
+    s.tap(0, 2, 10);
+    expect(s.undo()?.kind).toBe('unexit');
+  });
+
+  it('a key put back shuts its lock again', () => {
+    // Lock at (1,0) faces left (free once unlocked); its key at (0,2) faces right and leaves first.
+    const s = new Session(
+      {
+        size: 3,
+        pieces: [
+          { id: 0, dir: 3, r: 1, c: 0, len: 1, color: 0, kind: 'lock', key: 1 },
+          { id: 1, dir: 1, r: 0, c: 2, len: 1, color: 0, kind: 'key' },
+        ],
+      },
+      'endless',
+    );
+    expect(s.tap(1, 0, 0).kind).toBe('locked');
+    expect(s.canUndo).toBe(false); // a locked tap is not a move
+    const e = s.tap(0, 2, 10);
+    expect(e.kind === 'exit' && e.unlocked).toBe(0);
+    expect(s.undo()).toEqual({ kind: 'unexit', piece: s.board.pieces[1], relocked: 0 });
+    expect(s.tap(1, 0, 20).kind).toBe('locked');
+    expect(s.hearts).toBe(MAX_HEARTS);
+  });
+
+  it('a sleepy shoo put back stays awake; waking is not itself undoable', () => {
+    const s = new Session({ size: 2, pieces: [
+      { id: 0, dir: 0, r: 1, c: 0, len: 1, color: 0, kind: 'sleepy' },
+      { id: 1, dir: 0, r: 1, c: 1, len: 1, color: 1 },
+    ] }, 'endless');
+    expect(s.tap(1, 0, 0).kind).toBe('wake');
+    expect(s.canUndo).toBe(false);
+    expect(s.tap(1, 0, 10).kind).toBe('exit');
+    expect(s.undo()?.kind).toBe('unexit');
+    expect(s.asleep(s.board.pieces[0])).toBe(false);
+    expect(s.tap(1, 0, 20).kind).toBe('exit');
   });
 
   it('daily share card shows the undo', () => {

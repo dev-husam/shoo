@@ -7,14 +7,30 @@ def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
+// ---- Release signing -------------------------------------------------------------------------
+// Values come from environment variables (CI) or android/keystore.properties (local, git-ignored).
+// When neither is present the release build is simply left unsigned, so debug builds and
+// `./gradlew bundleRelease` on a fresh clone keep working. See docs/RELEASE.md.
+def keystoreProps = new Properties()
+def keystorePropsFile = rootProject.file('keystore.properties')
+if (keystorePropsFile.exists()) {
+    keystorePropsFile.withInputStream { keystoreProps.load(it) }
+}
+def signingValue = { String env, String prop ->
+    def v = System.getenv(env) ?: keystoreProps.getProperty(prop)
+    return v?.trim() ? v.trim() : null
+}
+def releaseStorePath = signingValue('ANDROID_KEYSTORE_PATH', 'storeFile')
+def hasReleaseSigning = releaseStorePath != null
+
 android {
     namespace = "io.github.devhusam.shoo"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "io.github.devhusam.shoo"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode 1000000
+        versionName "1.0.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -22,9 +38,25 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        if (hasReleaseSigning) {
+            release {
+                storeFile rootProject.file(releaseStorePath)
+                storePassword signingValue('ANDROID_KEYSTORE_PASSWORD', 'storePassword')
+                keyAlias signingValue('ANDROID_KEY_ALIAS', 'keyAlias')
+                keyPassword signingValue('ANDROID_KEY_PASSWORD', 'keyPassword')
+            }
+        }
+    }
     buildTypes {
         release {
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            }
+            // R8 code shrinking + resource shrinking. Capacitor ships its own consumer keep rules
+            // (plugins are found by annotation/reflection); see proguard-rules.pro for the rest.
             minifyEnabled true
+            shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }

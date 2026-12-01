@@ -51,7 +51,9 @@ describe('session', () => {
       while (!s.over) {
         const p = s.hint()!;
         expect(probe(s.board.size, s.grid, p).free).toBe(true);
-        expect(s.tap(p.r, p.c, (t += 50)).kind).toBe('exit');
+        let ev = s.tap(p.r, p.c, (t += 50));
+        if (ev.kind === 'wake') ev = s.tap(p.r, p.c, (t += 50)); // sleepy shoos need two taps
+        expect(ev.kind).toBe('exit');
       }
       expect(s.won).toBe(true);
       expect(s.bumps).toBe(0);

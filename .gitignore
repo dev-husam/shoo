@@ -12,6 +12,18 @@ coverage/
 *.p12
 *.mobileprovision
 keystore.properties
+*.p8
+*.ipa
+*.aab
+*.dSYM.zip
+play-service-account*.json
+# Release tooling output
+/build/
+fastlane/report.xml
+fastlane/README.md
+fastlane/test_output/
+.bundle/
+vendor/bundle/
 # Android
 android/local.properties
 android/.gradle/

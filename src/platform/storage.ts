@@ -1,4 +1,5 @@
 import { Preferences } from '@capacitor/preferences';
+import type { ProgressionSave } from '../features/progression/economy';
 
 /**
  * Persistent save data. Uses Capacitor Preferences (native UserDefaults / SharedPreferences)
@@ -25,6 +26,17 @@ export interface SaveData {
   bestStreak: number;
   lastDaily: string | null;
   tutorialDone: boolean;
+  /** Special-piece mechanics the player has already seen a coach tip for. */
+  seenKinds?: string[];
+  /** Coins, owned cosmetics and what's equipped (optional; defaults resolved in features/progression). */
+  progression?: ProgressionSave;
+  /** Lifetime stats (src/features/stats). Optional: filled by normalizeRetention on load. */
+  stats?: import('../features/stats/stats').StatsData;
+  /** Unlocked achievement ids → local date key of unlock. */
+  achievements?: Record<string, string>;
+  /** Streak savers held (0..2) and the days they covered. */
+  freezes?: number;
+  frozenDays?: string[];
 }
 
 export interface DailyResult {
@@ -33,6 +45,8 @@ export interface DailyResult {
   ms: number;
   /** Tap log: 1 = clean, 0 = bump, 2 = hint, 3 = undo (for the share grid). */
   log: number[];
+  /** Played later from the archive: never counts toward the streak. */
+  archive?: boolean;
 }
 
 const KEY = 'shoo.save.v1';
