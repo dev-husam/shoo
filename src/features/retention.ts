@@ -158,7 +158,7 @@ export class Retention {
     const got = Object.keys(s.achievements).length;
     const ach = ACHIEVEMENTS.map((a) => {
       const on = a.id in s.achievements;
-      return `<li class="ach${on ? ' on' : ''}" aria-label="${a.title}, ${on ? 'unlocked' : `locked. ${a.hint}`}"><span class="ach-icon" aria-hidden="true">${on ? a.icon : '🔒'}</span><strong aria-hidden="true">${a.title}</strong><span aria-hidden="true">${a.hint}</span></li>`;
+      return `<li class="ach${on ? ' on' : ''}"><span class="ach-icon" aria-hidden="true">${on ? a.icon : '🔒'}</span><strong><span class="sr-only">${on ? 'Unlocked: ' : 'Locked: '}</span>${a.title}</strong><span>${a.hint}</span></li>`;
     }).join('');
 
     $('stats-body').innerHTML = `

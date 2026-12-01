@@ -37,7 +37,7 @@ describe('date arithmetic', () => {
     expect(daysBetween('2026-12-01', '2027-12-01')).toBe(365);
   });
 
-  const zones = ['America/New_York', 'Australia/Sydney', 'Europe/London', 'America/Santiago', 'Asia/Kolkata', 'UTC'];
+  const zones = ['America/New_York', 'Australia/Sydney', 'Europe/London', 'America/Santiago', 'Asia/Tokyo', 'UTC'];
   const origTz = process.env.TZ;
   afterAll(() => {
     process.env.TZ = origTz;
@@ -45,6 +45,11 @@ describe('date arithmetic', () => {
 
   it.each(zones)('is DST-proof in %s (spring-forward and fall-back days)', (tz) => {
     process.env.TZ = tz;
+    expect(Intl.DateTimeFormat().resolvedOptions().timeZone).toBe(tz);
+    if (tz === 'America/New_York') {
+      // Proves the zone switch took effect: offset changes across the US spring-forward day.
+      expect(new Date(2027, 2, 13, 12).getTimezoneOffset()).not.toBe(new Date(2027, 2, 15, 12).getTimezoneOffset());
+    }
     // US DST 2027: Mar 14 / Nov 7. AU DST 2027: Apr 4 / Oct 3. EU: Mar 28 / Oct 31.
     for (const k of ['2027-03-14', '2027-11-07', '2027-04-04', '2027-10-03', '2027-03-28', '2027-10-31', '2027-09-05']) {
       expect(daysBetween(addDays(k, -1), k)).toBe(1);
