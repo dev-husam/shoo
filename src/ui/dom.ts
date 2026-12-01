@@ -5,7 +5,7 @@ export const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
   return el as T;
 };
 
-export type ScreenId = 'home' | 'play';
+export type ScreenId = 'home' | 'play' | 'settings';
 
 export function showScreen(id: ScreenId): void {
   for (const el of document.querySelectorAll<HTMLElement>('.screen')) {

@@ -1,4 +1,4 @@
-import { buildGrid, probe, removePiece } from './rules';
+import { buildGrid, pieceCells, probe, removePiece } from './rules';
 import type { Board, Piece } from './types';
 
 export type Mode = 'endless' | 'daily';
@@ -12,6 +12,16 @@ export type TapEvent =
   | { kind: 'exit'; piece: Piece; combo: number; won: boolean }
   | { kind: 'bump'; piece: Piece; steps: number; blocker: number; lost: boolean };
 
+/** What `undo()` reversed: a cleared shoo put back, or a bump's heart refunded. */
+export type UndoEvent = { kind: 'unexit'; piece: Piece } | { kind: 'unbump'; piece: Piece };
+
+/** Log code for an undo in the daily share grid. */
+export const LOG_UNDO = 3;
+
+type LastAction =
+  | { kind: 'exit'; piece: Piece; combo: number; bestCombo: number; lastClear: number }
+  | { kind: 'bump'; piece: Piece; combo: number; lastClear: number };
+
 /** Pure game-session state machine: no DOM, no timers — time is passed in. */
 export class Session {
   readonly grid: Int16Array;
@@ -21,12 +31,15 @@ export class Session {
   hearts = MAX_HEARTS;
   combo = 0;
   bestCombo = 0;
-  /** 1 = clean clear, 0 = bump, 2 = hint used. */
+  /** True once this level's single undo has been spent. */
+  undoUsed = false;
+  /** 1 = clean clear, 0 = bump, 2 = hint used, 3 = undo. */
   readonly log: number[] = [];
   startedAt = -1;
   endedAt = -1;
   private lastClear = -Infinity;
   private byId = new Map<number, Piece>();
+  private last: LastAction | null = null;
 
   constructor(
     readonly board: Board,
@@ -66,6 +79,7 @@ export class Session {
 
     const res = probe(this.board.size, this.grid, p);
     if (res.free) {
+      this.last = { kind: 'exit', piece: p, combo: this.combo, bestCombo: this.bestCombo, lastClear: this.lastClear };
       removePiece(this.board.size, this.grid, p);
       this.alive.delete(p.id);
       this.combo = now - this.lastClear <= COMBO_MS ? this.combo + 1 : 0;
@@ -77,6 +91,7 @@ export class Session {
       return { kind: 'exit', piece: p, combo: this.combo, won };
     }
 
+    this.last = { kind: 'bump', piece: p, combo: this.combo, lastClear: this.lastClear };
     this.bumps++;
     this.combo = 0;
     this.lastClear = -Infinity;
@@ -90,6 +105,32 @@ export class Session {
       }
     }
     return { kind: 'bump', piece: p, steps: res.steps, blocker: res.blocker, lost };
+  }
+
+  /** One undo per level, for the most recent tap, while the level is still in play. */
+  get canUndo(): boolean {
+    return !this.over && !this.undoUsed && this.last !== null;
+  }
+
+  /** Reverse the last tap: put a cleared shoo back, or refund a bump (and its heart). */
+  undo(): UndoEvent | null {
+    const a = this.last;
+    if (!a || !this.canUndo) return null;
+    this.undoUsed = true;
+    this.last = null;
+    this.combo = a.combo;
+    this.lastClear = a.lastClear;
+    this.log.push(LOG_UNDO);
+    if (a.kind === 'exit') {
+      const size = this.board.size;
+      for (const [r, c] of pieceCells(a.piece)) this.grid[r * size + c] = a.piece.id;
+      this.alive.add(a.piece.id);
+      this.bestCombo = a.bestCombo;
+      return { kind: 'unexit', piece: a.piece };
+    }
+    this.bumps--;
+    if (this.usesHearts) this.hearts = Math.min(MAX_HEARTS, this.hearts + 1);
+    return { kind: 'unbump', piece: a.piece };
   }
 
   /** A currently-free piece to highlight, preferring ones that unblock the most. */

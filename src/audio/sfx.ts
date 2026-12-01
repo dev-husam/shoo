@@ -4,13 +4,21 @@
  */
 let ctx: AudioContext | null = null;
 let enabled = true;
+let sfxVol = 0.8;
+/** SFX bus — music has its own bus (see music.ts), both feed the destination. */
+let sfxBus: GainNode | null = null;
 
 export function setSoundEnabled(on: boolean): void {
   enabled = on;
 }
 
-function ac(): AudioContext | null {
-  if (!enabled) return null;
+export function setSfxVolume(v: number): void {
+  sfxVol = v;
+  if (sfxBus) sfxBus.gain.value = v;
+}
+
+/** Shared AudioContext for SFX and music, created lazily (autoplay policies). */
+export function audioContext(): AudioContext | null {
   if (!ctx) {
     const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctor) return null;
@@ -18,6 +26,17 @@ function ac(): AudioContext | null {
   }
   if (ctx.state === 'suspended') void ctx.resume();
   return ctx;
+}
+
+function ac(): AudioContext | null {
+  if (!enabled || sfxVol <= 0) return null;
+  const a = audioContext();
+  if (a && !sfxBus) {
+    sfxBus = a.createGain();
+    sfxBus.gain.value = sfxVol;
+    sfxBus.connect(a.destination);
+  }
+  return a;
 }
 
 function tone(freq: number, dur: number, type: OscillatorType, gain: number, slideTo?: number, delay = 0): void {
@@ -32,7 +51,7 @@ function tone(freq: number, dur: number, type: OscillatorType, gain: number, sli
   g.gain.setValueAtTime(0.0001, t);
   g.gain.exponentialRampToValueAtTime(gain, t + 0.012);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(g).connect(a.destination);
+  o.connect(g).connect(sfxBus ?? a.destination);
   o.start(t);
   o.stop(t + dur + 0.02);
 }

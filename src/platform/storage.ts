@@ -10,6 +10,15 @@ export interface SaveData {
   bestLevel: number;
   sound: boolean;
   haptics: boolean;
+  /** Settings screen (optional; defaults in src/features/settings/prefs.ts). */
+  music?: boolean;
+  musicVol?: number;
+  sfxVol?: number;
+  colorBlind?: boolean;
+  highContrast?: boolean;
+  largeUi?: boolean;
+  /** 'system' follows prefers-reduced-motion; 'on'/'off' override it. */
+  reduceMotion?: 'system' | 'on' | 'off';
   /** Daily results keyed by local date (YYYY-MM-DD). */
   daily: Record<string, DailyResult>;
   streak: number;
@@ -22,7 +31,7 @@ export interface DailyResult {
   bumps: number;
   hints: number;
   ms: number;
-  /** Tap log: 1 = clean, 0 = bump, 2 = hint (for the share grid). */
+  /** Tap log: 1 = clean, 0 = bump, 2 = hint, 3 = undo (for the share grid). */
   log: number[];
 }
 

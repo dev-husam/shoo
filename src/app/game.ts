@@ -2,7 +2,12 @@ import { dailyNumber, dailySeed, levelSeed, localDateKey, prevDateKey } from '..
 import { DAILY_SPEC, generate, specForLevel } from '../core/generator';
 import { MAX_HEARTS, Session, type Mode } from '../core/session';
 import { dailyShareText, formatTime } from '../core/share';
-import { sfxBump, sfxClick, sfxLose, sfxShoo, sfxWin, setSoundEnabled, suspendAudio } from '../audio/sfx';
+import { sfxBump, sfxClick, sfxLose, sfxShoo, sfxWin, setSoundEnabled, setSfxVolume, suspendAudio } from '../audio/sfx';
+import { duckMusic, pauseMusic, resumeMusic, setMusicVolume, startMusic, stopMusic } from '../audio/music';
+import { announce, describePiece, shooName } from '../features/a11y/announce';
+import { BoardKeyboard } from '../features/a11y/keyboard';
+import { prefsOf, wantsReducedMotion, type Prefs } from '../features/settings/prefs';
+import { SettingsScreen } from '../features/settings/settings';
 import { bindTaps } from '../input/pointer';
 import { haptic, shareText } from '../platform/feedback';
 import { flush, persist, type SaveData } from '../platform/storage';
@@ -10,10 +15,7 @@ import { Renderer } from '../render/renderer';
 import { currentTheme } from '../render/theme';
 import { $, onTap, showScreen } from '../ui/dom';
 
-const SPEAKER = '<path d="M4 9v6h4l5 4V5L8 9H4z"/>';
-const SOUND_ON = `<svg viewBox="0 0 24 24">${SPEAKER}<path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>`;
-const SOUND_OFF = `<svg viewBox="0 0 24 24">${SPEAKER}<path d="M17 9l5 6M22 9l-5 6"/></svg>`;
-const HAPTIC_ICON = '<svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M3 8v8M21 8v8"/></svg>';
+const REDUCE_MQ = matchMedia('(prefers-reduced-motion: reduce)');
 
 /** Wires pure game state (core/) to rendering, input, audio, storage and DOM screens. */
 export class Game {
@@ -21,12 +23,42 @@ export class Game {
   private session: Session | null = null;
   private dateKey = localDateKey();
   private timerId = 0;
+  private settings: SettingsScreen;
+  private keyboard: BoardKeyboard;
+  private reduceMotion = false;
+  /** Last input came from the keyboard (so starting a level focuses the board). */
+  private viaKeys = false;
 
   constructor(private save: SaveData) {
     const canvas = $<HTMLCanvasElement>('board');
     this.renderer = new Renderer(canvas, currentTheme());
     bindTaps(canvas, (x, y) => this.onBoardTap(x, y));
     setSoundEnabled(save.sound);
+    this.keyboard = new BoardKeyboard(canvas, {
+      size: () => this.session?.board.size ?? 6,
+      moved: (r, c) => this.announceCell(r, c),
+      tap: (r, c) => this.tapCell(r, c),
+      hint: () => this.useHint(),
+      undo: () => this.useUndo(),
+      showFocus: (cell) => this.renderer.setFocus(cell),
+    });
+    this.settings = new SettingsScreen(save, {
+      changed: (key, p) => this.onPrefChanged(key, p),
+      reset: () => {
+        flush(this.save);
+        this.feedback('click');
+      },
+      click: () => this.feedback('click'),
+    });
+    this.applyPrefs();
+    REDUCE_MQ.addEventListener('change', () => this.applyPrefs());
+    document.addEventListener('keydown', (e) => {
+      this.viaKeys = true;
+      if (e.key === 'Escape' && $('settings').classList.contains('active')) this.goHome();
+    });
+    document.addEventListener('pointerdown', () => (this.viaKeys = false));
+    // Music may only start from a user gesture.
+    document.addEventListener('pointerdown', () => prefsOf(this.save).music && startMusic(), { once: true });
 
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.renderer.setTheme(currentTheme()));
     document.addEventListener('visibilitychange', () => this.onVisibility());
@@ -38,8 +70,9 @@ export class Game {
     onTap($('btn-hint'), () => this.useHint());
     onTap($('btn-next'), () => this.onNext());
     onTap($('btn-share'), () => void this.share());
-    onTap($('btn-sound'), () => this.toggle('sound'));
-    onTap($('btn-haptics'), () => this.toggle('haptics'));
+    onTap($('btn-settings'), () => this.openSettings());
+    onTap($('btn-settings-back'), () => this.goHome());
+    onTap($('btn-undo'), () => this.useUndo());
 
     this.renderHome();
   }
@@ -58,12 +91,6 @@ export class Game {
     $('daily-label').textContent = `Daily #${n}`;
     $('daily-sub').textContent = done ? `Done ✓  ${formatTime(done.ms)} · tap to share` : 'New puzzle every day';
     $('streak').textContent = s.streak > 0 ? `🔥 ${s.streak}-day streak${s.bestStreak > s.streak ? ` · best ${s.bestStreak}` : ''}` : '';
-    $('btn-sound').innerHTML = s.sound ? SOUND_ON : SOUND_OFF;
-    $('btn-sound').classList.toggle('off', !s.sound);
-    $('btn-haptics').innerHTML = HAPTIC_ICON;
-    $('btn-haptics').classList.toggle('off', !s.haptics);
-    $('btn-sound').setAttribute('aria-pressed', String(s.sound));
-    $('btn-haptics').setAttribute('aria-pressed', String(s.haptics));
   }
 
   private goHome(): void {
@@ -76,12 +103,37 @@ export class Game {
     showScreen('home');
   }
 
-  private toggle(key: 'sound' | 'haptics'): void {
-    this.save[key] = !this.save[key];
-    if (key === 'sound') setSoundEnabled(this.save.sound);
-    persist(this.save);
+  // ---------- Settings ----------
+
+  private openSettings(): void {
     this.feedback('click');
-    this.renderHome();
+    this.settings.render();
+    showScreen('settings');
+    if (this.viaKeys) $('set-sound').focus();
+  }
+
+  private onPrefChanged(key: keyof Prefs, p: Prefs): void {
+    persist(this.save);
+    this.applyPrefs();
+    if (key === 'music') {
+      if (p.music) startMusic();
+      else stopMusic();
+    }
+  }
+
+  /** Push saved settings into audio, renderer and the <html> classes. */
+  private applyPrefs(): void {
+    const p = prefsOf(this.save);
+    setSoundEnabled(p.sound);
+    setSfxVolume(p.sfxVol);
+    setMusicVolume(p.musicVol);
+    this.reduceMotion = wantsReducedMotion(p, REDUCE_MQ.matches);
+    const cl = document.documentElement.classList;
+    cl.toggle('hc', p.highContrast);
+    cl.toggle('large-ui', p.largeUi);
+    cl.toggle('reduce-motion', this.reduceMotion);
+    cl.toggle('motion-full', p.reduceMotion === 'off');
+    this.renderer.setOptions({ colorBlind: p.colorBlind, highContrast: p.highContrast, reduceMotion: this.reduceMotion });
   }
 
   // ---------- Play ----------
@@ -104,28 +156,51 @@ export class Game {
     showScreen('play');
     this.renderer.setPaused(false);
     this.renderer.load(board);
+    this.keyboard.reset();
     this.updateHud();
     this.startTimer();
+    if (prefsOf(this.save).music) startMusic();
+    if (this.viaKeys) $('board').focus();
+    announce(`${$('hud-title').textContent}. ${board.pieces.length} shoos to clear.`);
   }
 
   private onBoardTap(x: number, y: number): void {
+    const cell = this.renderer.cellAt(x, y);
+    if (cell) this.tapCell(cell[0], cell[1]);
+  }
+
+  private tapCell(r: number, c: number): void {
     const s = this.session;
     if (!s || s.over) return;
-    const cell = this.renderer.cellAt(x, y);
-    if (!cell) return;
-    const ev = s.tap(cell[0], cell[1], performance.now());
+    const ev = s.tap(r, c, performance.now());
     if (ev.kind === 'exit') {
       this.renderer.exit(ev.piece.id);
+      if (ev.combo > 0) this.renderer.comboPop(ev.piece.id, ev.combo + 1);
       this.feedback('shoo', ev.combo);
+      const left = s.alive.size;
+      announce(
+        ev.won
+          ? `${shooName(ev.piece)} cleared. Board clear!`
+          : `${shooName(ev.piece)} cleared, ${left} left${ev.combo > 0 ? `, combo ×${ev.combo + 1}` : ''}.`,
+      );
       if (!this.save.tutorialDone && s.mode === 'endless' && s.alive.size < s.total) {
         this.save.tutorialDone = true;
         $('coach').classList.add('gone');
         persist(this.save);
       }
-      if (ev.won) setTimeout(() => this.onWin(), 420);
+      if (ev.won) {
+        this.renderer.celebrate();
+        // Let the confetti fly before the result card covers the board.
+        setTimeout(() => this.onWin(), this.reduceMotion ? 420 : 900);
+      }
     } else if (ev.kind === 'bump') {
       this.renderer.bump(ev.piece.id, ev.steps, ev.blocker);
       this.feedback('bump');
+      const blocker = s.board.pieces.find((q) => q.id === ev.blocker);
+      announce(
+        `${shooName(ev.piece)} is blocked${blocker ? ` by ${shooName(blocker)}` : ''}.` +
+          (s.usesHearts ? ` ${s.hearts} heart${s.hearts === 1 ? '' : 's'} left.` : ''),
+      );
       $('hearts').classList.remove('hit');
       void $('hearts').offsetWidth; // restart CSS animation
       $('hearts').classList.add('hit');
@@ -140,12 +215,39 @@ export class Game {
     this.feedback('click');
     this.renderer.hint(p.id);
     this.updateHud();
+    announce(`Hint: the ${describePiece(p)} in row ${p.r + 1}, column ${p.c + 1} can go.`);
+  }
+
+  private useUndo(): void {
+    const s = this.session;
+    const u = s?.undo();
+    if (!s || !u) return;
+    this.feedback('click');
+    if (u.kind === 'unexit') {
+      this.renderer.unexit(u.piece.id);
+      announce(`Undone: ${shooName(u.piece)} is back. ${s.alive.size} left.`);
+    } else {
+      this.renderer.unbump(u.piece.id);
+      $('hearts').classList.remove('hit');
+      void $('hearts').offsetWidth;
+      $('hearts').classList.add('heal');
+      announce(s.usesHearts ? `Undone: heart refunded. ${s.hearts} hearts.` : 'Undone: bump removed.');
+    }
+    this.updateHud();
+  }
+
+  /** Screen-reader description of the keyboard focus cell. */
+  private announceCell(r: number, c: number): void {
+    const p = this.session?.pieceAt(r, c);
+    announce(`Row ${r + 1}, column ${c + 1}: ${p ? describePiece(p) : 'empty'}.`);
   }
 
   private updateHud(): void {
     const s = this.session;
     if (!s) return;
     $('hud-sub').textContent = `${s.total - s.alive.size} / ${s.total}`;
+    ($('btn-undo') as HTMLButtonElement).disabled = !s.canUndo;
+    $('btn-undo').classList.toggle('spent', s.undoUsed);
     const hearts = $('hearts');
     if (s.usesHearts) {
       hearts.innerHTML = Array.from({ length: MAX_HEARTS }, (_, i) => `<span class="${i < s.hearts ? '' : 'lost'}">❤️</span>`).join('');
@@ -272,6 +374,7 @@ export class Game {
         if (haptics) haptic.bump();
         break;
       case 'win':
+        duckMusic();
         sfxWin();
         if (haptics) haptic.win();
         break;
@@ -286,10 +389,12 @@ export class Game {
     const hidden = document.hidden;
     this.renderer.setPaused(hidden || !this.session);
     if (hidden) {
+      pauseMusic(0.05);
       suspendAudio();
       flush(this.save);
-    } else if (!this.session) {
-      this.renderHome(); // date may have rolled over while backgrounded
+    } else {
+      resumeMusic();
+      if (!this.session) this.renderHome(); // date may have rolled over while backgrounded
     }
   }
 }
