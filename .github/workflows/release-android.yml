@@ -1,0 +1,129 @@
+name: Release · Android
+
+# Builds a signed Play App Bundle (.aab) on every version tag (v1.2.3) or on demand.
+# Optional: uploads it to a Play track with Fastlane `supply` when PLAY_SERVICE_ACCOUNT_JSON is set.
+# Secrets and one-time setup: docs/RELEASE.md
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: Upload to Google Play (needs PLAY_SERVICE_ACCOUNT_JSON)
+        type: boolean
+        default: true
+      track:
+        description: Play track
+        type: choice
+        options: [internal, alpha, beta, production]
+        default: internal
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-android-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Secrets cannot be used in `if:` directly — expose them as env and test for emptiness.
+      KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      PLAY_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Install, test, check versions
+        run: |
+          npm ci
+          npm test
+          npm run version:check
+
+      - name: Tag matches package.json
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          want="v$(node -p "require('./package.json').version")"
+          if [ "$GITHUB_REF_NAME" != "$want" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match package.json ($want). Use npm run release:patch|minor|major."
+            exit 1
+          fi
+
+      - name: Build web app and sync Capacitor
+        run: |
+          npm run build
+          npx cap sync android
+
+      - name: Decode upload keystore
+        if: env.KEYSTORE_B64 != ''
+        run: |
+          echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/upload.jks"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+
+      - name: Warn about unsigned build
+        if: env.KEYSTORE_B64 == ''
+        run: echo "::warning::ANDROID_KEYSTORE_BASE64 is not set — building an UNSIGNED bundle (cannot be uploaded to Play)."
+
+      - name: Build release bundle (R8 + resource shrinking)
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: ./gradlew --no-daemon bundleRelease
+
+      - name: Verify signature
+        if: env.KEYSTORE_B64 != ''
+        run: jarsigner -verify android/app/build/outputs/bundle/release/app-release.aab | tail -1
+
+      - name: Name artifact
+        id: meta
+        run: |
+          v="$(node -p "require('./package.json').version")"
+          suffix=$([ -n "$KEYSTORE_B64" ] && echo signed || echo unsigned)
+          echo "name=shoo-android-$v-$suffix" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.meta.outputs.name }}
+          path: |
+            android/app/build/outputs/bundle/release/app-release.aab
+            android/app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Clean up keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.jks"
+
+      # ---- Optional: Google Play upload -------------------------------------------------------
+      - uses: ruby/setup-ruby@v1
+        if: env.KEYSTORE_B64 != '' && env.PLAY_JSON != '' && (github.event_name == 'push' || inputs.upload)
+        with: { ruby-version: '4.0', bundler-cache: true }
+
+      - name: Upload to Google Play
+        if: env.KEYSTORE_B64 != '' && env.PLAY_JSON != '' && (github.event_name == 'push' || inputs.upload)
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          PLAY_TRACK: ${{ inputs.track || 'internal' }}
+          PLAY_RELEASE_STATUS: ${{ vars.PLAY_RELEASE_STATUS || 'completed' }}
+        run: bundle exec fastlane android upload
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Shoo! Android ${{ steps.meta.outputs.name }}"
+            if [ -z "$KEYSTORE_B64" ]; then echo "- ⚠️ Unsigned bundle (no ANDROID_KEYSTORE_BASE64 secret)"; else echo "- ✅ Signed .aab uploaded as a workflow artifact"; fi
+            if [ -z "$PLAY_JSON" ]; then echo "- ⏭️ Play upload skipped (no PLAY_SERVICE_ACCOUNT_JSON secret)"; fi
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,123 @@
+# Shoo! release lanes. Run from the repo root:  bundle exec fastlane <platform> <lane>
+#
+# Everything is driven by environment variables so the same lanes work in GitHub Actions
+# (secrets → env, see .github/workflows/release-*.yml) and on a laptop. Nothing secret lives here.
+# Full walkthrough: docs/RELEASE.md
+
+require "json"
+require "plist"
+
+ROOT = File.expand_path("..", __dir__)
+APP_ID = "io.github.devhusam.shoo"
+
+def env!(name)
+  value = ENV[name].to_s.strip
+  UI.user_error!("Missing environment variable #{name} (see docs/RELEASE.md)") if value.empty?
+  value
+end
+
+def env?(name)
+  !ENV[name].to_s.strip.empty?
+end
+
+# ------------------------------------------------------------------------------------------------
+platform :android do
+  desc "Upload a signed .aab to a Play track (default: internal). Needs PLAY_SERVICE_ACCOUNT_JSON."
+  lane :upload do
+    aab = ENV["AAB_PATH"] || File.join(ROOT, "android/app/build/outputs/bundle/release/app-release.aab")
+    mapping = File.join(ROOT, "android/app/build/outputs/mapping/release/mapping.txt")
+    upload_to_play_store(
+      package_name: APP_ID,
+      json_key_data: env!("PLAY_SERVICE_ACCOUNT_JSON"),
+      track: ENV["PLAY_TRACK"] || "internal",
+      # "draft" until the app's first release has been rolled out from the Play Console UI.
+      release_status: ENV["PLAY_RELEASE_STATUS"] || "completed",
+      aab: aab,
+      mapping: File.exist?(mapping) ? mapping : nil,
+      skip_upload_apk: true,
+      skip_upload_metadata: true,
+      skip_upload_changelogs: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true
+    )
+  end
+end
+
+# ------------------------------------------------------------------------------------------------
+platform :ios do
+  # Manual signing, no `match`: the distribution certificate (.p12) and App Store provisioning
+  # profile are passed in as files (decoded from base64 secrets by the workflow).
+  desc "Archive + export a signed App Store .ipa (IOS_CERT_P12_PATH, IOS_CERT_PASSWORD, IOS_PROFILE_PATH)"
+  lane :build do
+    cert = env!("IOS_CERT_P12_PATH")
+    profile_path = env!("IOS_PROFILE_PATH")
+
+    # Temporary keychain on CI (no-op locally, where your login keychain is used).
+    setup_ci(force: false)
+    import_certificate(
+      certificate_path: cert,
+      certificate_password: ENV["IOS_CERT_PASSWORD"].to_s,
+      keychain_name: is_ci ? "fastlane_tmp_keychain" : "login.keychain",
+      keychain_password: is_ci ? "" : nil
+    )
+
+    # Read the profile itself, so team id / name / uuid never need their own secrets.
+    profile = Plist.parse_xml(sh("security", "cms", "-D", "-i", profile_path, log: false))
+    team_id = profile["TeamIdentifier"].first
+    UI.message("Provisioning profile: #{profile['Name']} (#{profile['UUID']}), team #{team_id}")
+    install_provisioning_profile(path: profile_path)
+
+    xcodeproj = File.join(ROOT, "ios/App/App.xcodeproj")
+    # Only the App target is switched to manual signing — Swift package targets must stay untouched.
+    update_code_signing_settings(
+      path: xcodeproj,
+      targets: ["App"],
+      build_configurations: ["Release"],
+      use_automatic_signing: false,
+      team_id: team_id,
+      code_sign_identity: "Apple Distribution",
+      profile_name: profile["Name"],
+      profile_uuid: profile["UUID"],
+      bundle_identifier: APP_ID
+    )
+
+    out_dir = ENV["IOS_OUTPUT_DIR"] || File.join(ROOT, "build/ios")
+    build_app(
+      project: xcodeproj,
+      scheme: "App",
+      configuration: "Release",
+      destination: "generic/platform=iOS",
+      export_method: "app-store",
+      export_team_id: team_id,
+      export_options: {
+        signingStyle: "manual",
+        provisioningProfiles: { APP_ID => profile["Name"] },
+        manageAppVersionAndBuildNumber: false,
+        uploadSymbols: true
+      },
+      output_directory: out_dir,
+      output_name: "Shoo.ipa",
+      clean: true,
+      skip_profile_detection: true
+    )
+  end
+
+  desc "Upload the .ipa to TestFlight (ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8_BASE64)"
+  lane :upload do
+    ipa = ENV["IPA_PATH"] || File.join(ROOT, "build/ios/Shoo.ipa")
+    api_key = app_store_connect_api_key(
+      key_id: env!("ASC_KEY_ID"),
+      issuer_id: env!("ASC_ISSUER_ID"),
+      key_content: env!("ASC_KEY_P8_BASE64"),
+      is_key_content_base64: true,
+      in_house: false
+    )
+    upload_to_testflight(
+      api_key: api_key,
+      ipa: ipa,
+      app_identifier: APP_ID,
+      skip_waiting_for_build_processing: true,
+      skip_submission: true
+    )
+  end
+end
