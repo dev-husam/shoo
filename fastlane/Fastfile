@@ -4,9 +4,6 @@
 # (secrets → env, see .github/workflows/release-*.yml) and on a laptop. Nothing secret lives here.
 # Full walkthrough: docs/RELEASE.md
 
-require "json"
-require "plist"
-
 ROOT = File.expand_path("..", __dir__)
 APP_ID = "io.github.devhusam.shoo"
 
@@ -62,7 +59,9 @@ platform :ios do
     )
 
     # Read the profile itself, so team id / name / uuid never need their own secrets.
-    profile = Plist.parse_xml(sh("security", "cms", "-D", "-i", profile_path, log: false))
+    # (FastlaneCore's parser decodes the CMS envelope to a temp file, so stray stderr
+    # warnings from `security` can't corrupt the plist.)
+    profile = FastlaneCore::ProvisioningProfile.parse(profile_path)
     team_id = profile["TeamIdentifier"].first
     UI.message("Provisioning profile: #{profile['Name']} (#{profile['UUID']}), team #{team_id}")
     install_provisioning_profile(path: profile_path)

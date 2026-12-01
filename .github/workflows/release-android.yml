@@ -84,7 +84,10 @@ jobs:
 
       - name: Verify signature
         if: env.KEYSTORE_B64 != ''
-        run: jarsigner -verify android/app/build/outputs/bundle/release/app-release.aab | tail -1
+        run: |
+          # jarsigner exits 0 even for unsigned jars — require the "verified" line explicitly.
+          jarsigner -verify android/app/build/outputs/bundle/release/app-release.aab | tee "$RUNNER_TEMP/verify.txt"
+          grep -q "jar verified." "$RUNNER_TEMP/verify.txt"
 
       - name: Name artifact
         id: meta
