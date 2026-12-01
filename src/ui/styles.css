@@ -140,3 +140,53 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Progression: coins, collection, chapter celebration */
+.home-top .coin-pill { margin-right: auto; }
+.coin-pill {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 16px;
+  background: var(--surface); box-shadow: inset 0 0 0 2px var(--well);
+  font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.btn.compact { min-height: 56px; font-size: 1.05rem; }
+.coins-won { margin-top: 12px; display: flex; flex-direction: column; gap: 2px; }
+.coins-won strong { font-size: 1.5rem; font-weight: 900; color: var(--ink); }
+.coins-won span { font-size: 0.85rem; }
+.card { position: relative; overflow: hidden; }
+.confetti { position: absolute; inset: 0; pointer-events: none; }
+.confetti i {
+  position: absolute; top: -12px; width: 8px; height: 12px; border-radius: 3px; opacity: 0;
+  animation: confetti 1.6s ease-in forwards;
+}
+@keyframes confetti {
+  0% { opacity: 1; transform: translate(0, 0) rotate(0); }
+  100% { opacity: 0; transform: translate(var(--drift, 0), 360px) rotate(540deg); }
+}
+
+#collection { gap: 12px; }
+#collection .hud-title span { font-variant-numeric: tabular-nums; }
+.col-stage { display: flex; gap: 14px; align-items: center; }
+.col-preview { position: relative; width: min(42vw, 180px); aspect-ratio: 1; flex: none; }
+.col-preview canvas, .thumb canvas { position: absolute; inset: 0; display: block; }
+.col-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.col-info strong { font-size: 1.5rem; font-weight: 900; }
+.col-info .btn { min-height: 52px; font-size: 1.05rem; }
+.btn.primary.muted { background: var(--well); color: var(--ink-soft); box-shadow: none; transform: none; }
+.col-note { min-height: 1.3em; font-size: 0.85rem; font-weight: 700; color: var(--ink-soft); }
+.tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px; border-radius: 18px; background: var(--well); }
+.tabs button { min-height: 44px; border-radius: 14px; font-weight: 800; color: var(--ink-soft); }
+.tabs button[aria-selected='true'] { background: var(--surface); color: var(--ink); box-shadow: 0 2px 0 rgba(0, 0, 0, 0.06); }
+.col-grid {
+  flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: max-content; gap: 10px; align-content: start; padding: 2px 2px 8px;
+}
+.tile {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 44px; padding: 8px 6px 10px;
+  border-radius: 18px; background: var(--surface); box-shadow: inset 0 0 0 2px var(--well);
+}
+.tile[aria-current='true'] { box-shadow: inset 0 0 0 3px var(--coral); }
+.tile .thumb { position: relative; flex: none; width: 76px; height: 76px; border-radius: 12px; overflow: hidden; }
+.tile.locked .thumb { opacity: 0.8; }
+.tile-name { font-weight: 800; font-size: 0.9rem; }
+.tile-tag { font-size: 0.75rem; font-weight: 700; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.tile.on .tile-tag { color: var(--ink); }

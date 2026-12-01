@@ -1,4 +1,5 @@
 import { Preferences } from '@capacitor/preferences';
+import type { ProgressionSave } from '../features/progression/economy';
 
 /**
  * Persistent save data. Uses Capacitor Preferences (native UserDefaults / SharedPreferences)
@@ -18,6 +19,8 @@ export interface SaveData {
   tutorialDone: boolean;
   /** Special-piece mechanics the player has already seen a coach tip for. */
   seenKinds?: string[];
+  /** Coins, owned cosmetics and what's equipped (optional; defaults resolved in features/progression). */
+  progression?: ProgressionSave;
 }
 
 export interface DailyResult {

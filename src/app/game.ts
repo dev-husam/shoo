@@ -11,6 +11,9 @@ import { flush, persist, type SaveData } from '../platform/storage';
 import { Renderer } from '../render/renderer';
 import { currentTheme } from '../render/theme';
 import { $, onTap, showScreen } from '../ui/dom';
+import { Collection } from '../features/progression/collection';
+import { completesChapter } from '../features/progression/economy';
+import { applyCosmetics, awardWin, hideAward, hudPrefix, renderHomeProgress, showAward } from '../features/progression/ui';
 
 const SPEAKER = '<path d="M4 9v6h4l5 4V5L8 9H4z"/>';
 const SOUND_ON = `<svg viewBox="0 0 24 24">${SPEAKER}<path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>`;
@@ -24,6 +27,7 @@ export class Game {
   private dateKey = localDateKey();
   private timerId = 0;
   private coachDefault: string | null = null;
+  private collection: Collection;
 
   constructor(private save: SaveData) {
     const canvas = $<HTMLCanvasElement>('board');
@@ -44,7 +48,19 @@ export class Game {
     onTap($('btn-sound'), () => this.toggle('sound'));
     onTap($('btn-haptics'), () => this.toggle('haptics'));
 
+    this.collection = new Collection(save, () => this.onCosmetics(), () => this.feedback('click'), () => this.goHome());
+    onTap($('btn-collection'), () => this.collection.open());
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.onCosmetics(false));
+    applyCosmetics(save, this.renderer);
+
     this.renderHome();
+  }
+
+  /** Equipped skin/theme changed (or system dark mode flipped): re-apply and save. */
+  private onCosmetics(save = true): void {
+    applyCosmetics(this.save, this.renderer);
+    this.collection.refresh();
+    if (save) flush(this.save);
   }
 
   // ---------- Home ----------
@@ -67,6 +83,7 @@ export class Game {
     $('btn-haptics').classList.toggle('off', !s.haptics);
     $('btn-sound').setAttribute('aria-pressed', String(s.sound));
     $('btn-haptics').setAttribute('aria-pressed', String(s.haptics));
+    renderHomeProgress(s);
   }
 
   private goHome(): void {
@@ -173,6 +190,7 @@ export class Game {
     const s = this.session;
     if (!s) return;
     $('hud-sub').textContent = `${s.total - s.alive.size} / ${s.total}`;
+    if (s.mode === 'endless') $('hud-sub').prepend(hudPrefix(this.save.level));
     const hearts = $('hearts');
     if (s.usesHearts) {
       hearts.innerHTML = Array.from({ length: MAX_HEARTS }, (_, i) => `<span class="${i < s.hearts ? '' : 'lost'}">❤️</span>`).join('');
@@ -207,6 +225,8 @@ export class Game {
     const stars = s.stars();
 
     if (s.mode === 'endless') {
+      const cleared = this.save.level;
+      const award = awardWin(this.save, { stars, bestCombo: s.bestCombo, chapterDone: completesChapter(cleared) });
       this.save.level++;
       this.save.bestLevel = Math.max(this.save.bestLevel, this.save.level);
       persist(this.save);
@@ -217,6 +237,7 @@ export class Game {
         next: `Level ${this.save.level}`,
         share: false,
       });
+      showAward(this.save, award, cleared);
     } else {
       const key = this.dateKey;
       if (this.save.lastDaily === prevDateKey(key)) this.save.streak++;
@@ -224,8 +245,10 @@ export class Game {
       this.save.lastDaily = key;
       this.save.bestStreak = Math.max(this.save.bestStreak, this.save.streak);
       this.save.daily[key] = { bumps: s.bumps, hints: s.hints, ms, log: s.log.slice() };
+      const award = awardWin(this.save, { stars, bestCombo: s.bestCombo, daily: true });
       flush(this.save);
       this.showDailyDone(stars);
+      showAward(this.save, award);
     }
   }
 
@@ -255,6 +278,7 @@ export class Game {
     $('btn-next').textContent = o.next;
     $('btn-share').hidden = !o.share;
     $('toast').textContent = '';
+    hideAward();
     $('result').hidden = false;
     $('btn-next').focus({ preventScroll: true });
   }

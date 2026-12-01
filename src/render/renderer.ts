@@ -30,6 +30,14 @@ const HINT_MS = 1400;
 const WAKE_MS = 320;
 const UNLOCK_MS = 420;
 
+/** Optional cosmetic layer (skins, see src/features/cosmetics). The default skin has no hooks. */
+export interface SkinPainter {
+  /** Decorates the body; ctx is clipped to the body shape. */
+  body?(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, p: Piece, cell: number): void;
+  /** Replaces the face: head-local space, origin at head-cell centre, −y = travel direction, s = cell size. */
+  head?(ctx: CanvasRenderingContext2D, s: number, p: Piece, theme: Theme, asleep: boolean): void;
+}
+
 /**
  * Canvas renderer with a dirty-flag loop: requestAnimationFrame only runs while
  * something is animating, so an idle board costs zero frames (battery friendly).
@@ -51,6 +59,7 @@ export class Renderer {
   private raf = 0;
   private dirty = false;
   private paused = false;
+  private skin: SkinPainter = {};
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -65,6 +74,11 @@ export class Renderer {
 
   setTheme(t: Theme): void {
     this.theme = t;
+    this.invalidate();
+  }
+
+  setSkin(skin: SkinPainter): void {
+    this.skin = skin;
     this.invalidate();
   }
 
@@ -312,6 +326,12 @@ export class Renderer {
     ctx.fillStyle = theme.pieces[p.color];
     roundRect(ctx, x, y, w, h, rad);
     ctx.fill();
+    if (this.skin.body) {
+      ctx.save();
+      ctx.clip();
+      this.skin.body(ctx, x, y, w, h, p, cell);
+      ctx.restore();
+    }
     const asleep = this.asleep.has(p.id);
     this.drawKindGlyphs(p, x, y, w, dx, dy, alpha, asleep, open);
 
@@ -321,6 +341,11 @@ export class Renderer {
     ctx.translate(hx, hy);
     ctx.rotate((p.dir * Math.PI) / 2); // local "up" = travel direction
     const s = cell;
+    if (this.skin.head) {
+      this.skin.head(ctx, s, p, theme, asleep);
+      ctx.restore();
+      return;
+    }
     // Chevron at the front.
     ctx.strokeStyle = 'rgba(255,255,255,0.95)';
     ctx.lineWidth = s * 0.085;
@@ -382,7 +407,7 @@ export class Renderer {
   }
 }
 
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+export function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
   const rr = Math.min(r, w / 2, h / 2);
   ctx.beginPath();
   ctx.moveTo(x + rr, y);
