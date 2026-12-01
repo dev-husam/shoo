@@ -1,0 +1,67 @@
+import { Preferences } from '@capacitor/preferences';
+
+/**
+ * Persistent save data. Uses Capacitor Preferences (native UserDefaults / SharedPreferences)
+ * because iOS may purge WebView localStorage; on the web it falls back to localStorage.
+ */
+export interface SaveData {
+  v: 1;
+  level: number;
+  bestLevel: number;
+  sound: boolean;
+  haptics: boolean;
+  /** Daily results keyed by local date (YYYY-MM-DD). */
+  daily: Record<string, DailyResult>;
+  streak: number;
+  bestStreak: number;
+  lastDaily: string | null;
+  tutorialDone: boolean;
+}
+
+export interface DailyResult {
+  bumps: number;
+  hints: number;
+  ms: number;
+  /** Tap log: 1 = clean, 0 = bump, 2 = hint (for the share grid). */
+  log: number[];
+}
+
+const KEY = 'shoo.save.v1';
+
+export const defaultSave = (): SaveData => ({
+  v: 1,
+  level: 1,
+  bestLevel: 1,
+  sound: true,
+  haptics: true,
+  daily: {},
+  streak: 0,
+  bestStreak: 0,
+  lastDaily: null,
+  tutorialDone: false,
+});
+
+export async function loadSave(): Promise<SaveData> {
+  try {
+    const { value } = await Preferences.get({ key: KEY });
+    if (!value) return defaultSave();
+    return { ...defaultSave(), ...(JSON.parse(value) as Partial<SaveData>) };
+  } catch {
+    return defaultSave();
+  }
+}
+
+let pending: ReturnType<typeof setTimeout> | undefined;
+/** Debounced write — coalesces bursts of state changes into one native call. */
+export function persist(data: SaveData): void {
+  clearTimeout(pending);
+  pending = setTimeout(() => {
+    void Preferences.set({ key: KEY, value: JSON.stringify(data) });
+  }, 150);
+}
+
+/** Flush immediately (e.g. when the app is backgrounded). */
+export function flush(data: SaveData): void {
+  clearTimeout(pending);
+  void Preferences.set({ key: KEY, value: JSON.stringify(data) });
+}

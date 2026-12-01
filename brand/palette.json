@@ -1,0 +1,19 @@
+{
+  "name": "Shoo! brand palette",
+  "core": {
+    "cream": "#FFF6E9",
+    "ink": "#1E1B3A",
+    "inkSoft": "#6B6585",
+    "well": "#F3E4CF",
+    "night": "#15132B",
+    "nightSurface": "#221F40"
+  },
+  "shoos": {
+    "coral": { "base": "#FF6B57", "shade": "#D9493A", "role": "primary / hero" },
+    "mango": { "base": "#FFB627", "shade": "#E0951A" },
+    "mint":  { "base": "#2EC4A6", "shade": "#1E9C83" },
+    "sky":   { "base": "#4D9DE0", "shade": "#3477B8" },
+    "grape": { "base": "#9B6BFF", "shade": "#7A4BE0" }
+  },
+  "feedback": { "danger": "#E5383B", "dangerDark": "#FF5A5F" }
+}

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#FFF6E9" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#15132B" media="(prefers-color-scheme: dark)" />
+    <meta name="description" content="Shoo! — tap the little arrows off the board. A calm, endless puzzle with a fresh daily challenge." />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <title>Shoo!</title>
+  </head>
+  <body>
+    <main id="app">
+      <!-- HOME -->
+      <section id="home" class="screen active" aria-label="Home">
+        <div class="home-top">
+          <button class="icon-btn" id="btn-sound" aria-label="Toggle sound"></button>
+          <button class="icon-btn" id="btn-haptics" aria-label="Toggle vibration"></button>
+        </div>
+        <div class="brand">
+          <div class="mascot" aria-hidden="true"></div>
+          <h1 class="wordmark">Shoo<span>!</span></h1>
+          <p class="tagline">Clear the board, one tap at a time.</p>
+        </div>
+        <div class="home-actions">
+          <button class="btn primary" id="btn-play">
+            <span class="btn-label">Play</span>
+            <span class="btn-sub" id="play-sub">Level 1</span>
+          </button>
+          <button class="btn secondary" id="btn-daily">
+            <span class="btn-label" id="daily-label">Daily #1</span>
+            <span class="btn-sub" id="daily-sub">New puzzle every day</span>
+          </button>
+        </div>
+        <p class="streak" id="streak" aria-live="polite"></p>
+      </section>
+
+      <!-- PLAY -->
+      <section id="play" class="screen" aria-label="Game">
+        <header class="hud">
+          <button class="icon-btn" id="btn-back" aria-label="Back to menu">
+            <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></svg>
+          </button>
+          <div class="hud-title">
+            <strong id="hud-title">Level 1</strong>
+            <span id="hud-sub">0 / 0</span>
+          </div>
+          <button class="icon-btn" id="btn-hint" aria-label="Show a hint">
+            <svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" /></svg>
+          </button>
+        </header>
+        <div class="status">
+          <div id="hearts" class="hearts" aria-label="Hearts"></div>
+          <div id="timer" class="timer">0:00</div>
+        </div>
+        <div class="board-wrap"><canvas id="board" aria-label="Puzzle board"></canvas></div>
+        <p class="coach gone" id="coach">Tap a shoo to send it off the board.<br />Blocked ones bump back — careful!</p>
+      </section>
+
+      <!-- RESULT -->
+      <div id="result" class="modal" role="dialog" aria-modal="true" aria-labelledby="result-title" hidden>
+        <div class="card">
+          <div class="stars" id="result-stars"></div>
+          <h2 id="result-title">Cleared!</h2>
+          <p id="result-body"></p>
+          <div class="card-actions">
+            <button class="btn primary" id="btn-next">Next</button>
+            <button class="btn secondary" id="btn-share" hidden>Share</button>
+            <button class="btn ghost" id="btn-home">Menu</button>
+          </div>
+          <p class="toast" id="toast" aria-live="polite"></p>
+        </div>
+      </div>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
