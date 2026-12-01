@@ -15,6 +15,7 @@
       <!-- HOME -->
       <section id="home" class="screen active" aria-label="Home">
         <div class="home-top">
+          <span class="coin-pill" id="home-coins" role="status" aria-label="0 coins">🪙 0</span>
           <button class="icon-btn" id="btn-sound" aria-label="Toggle sound"></button>
           <button class="icon-btn" id="btn-haptics" aria-label="Toggle vibration"></button>
         </div>
@@ -31,6 +32,10 @@
           <button class="btn secondary" id="btn-daily">
             <span class="btn-label" id="daily-label">Daily #1</span>
             <span class="btn-sub" id="daily-sub">New puzzle every day</span>
+          </button>
+          <button class="btn secondary compact" id="btn-collection" aria-label="Collection">
+            <span class="btn-label">Collection</span>
+            <span class="btn-sub" id="collection-sub">Shoo skins &amp; boards</span>
           </button>
         </div>
         <p class="streak" id="streak" aria-live="polite"></p>
@@ -58,12 +63,42 @@
         <p class="coach gone" id="coach">Tap a shoo to send it off the board.<br />Blocked ones bump back — careful!</p>
       </section>
 
+      <!-- COLLECTION -->
+      <section id="collection" class="screen" aria-label="Collection">
+        <header class="hud">
+          <button class="icon-btn" id="btn-col-back" aria-label="Back to menu">
+            <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></svg>
+          </button>
+          <div class="hud-title">
+            <strong>Collection</strong>
+            <span id="col-count">0 / 0 collected</span>
+          </div>
+          <span class="coin-pill" id="col-coins" role="status">🪙 0</span>
+        </header>
+        <div class="col-stage">
+          <div class="col-preview"><canvas id="col-canvas" aria-hidden="true"></canvas></div>
+          <div class="col-info">
+            <strong id="col-name">Classic</strong>
+            <button class="btn primary" id="btn-col-action">In use ✓</button>
+            <p class="col-note" id="col-note" aria-live="polite"></p>
+          </div>
+        </div>
+        <div class="tabs" role="tablist" aria-label="Collection type">
+          <button role="tab" id="tab-skin" aria-selected="true" aria-controls="col-grid-skin">Shoos</button>
+          <button role="tab" id="tab-theme" aria-selected="false" aria-controls="col-grid-theme">Boards</button>
+        </div>
+        <div class="col-grid" id="col-grid-skin" role="tabpanel" aria-labelledby="tab-skin"></div>
+        <div class="col-grid" id="col-grid-theme" role="tabpanel" aria-labelledby="tab-theme" hidden></div>
+      </section>
+
       <!-- RESULT -->
       <div id="result" class="modal" role="dialog" aria-modal="true" aria-labelledby="result-title" hidden>
         <div class="card">
           <div class="stars" id="result-stars"></div>
           <h2 id="result-title">Cleared!</h2>
           <p id="result-body"></p>
+          <p class="coins-won" id="result-coins" hidden></p>
+          <div class="confetti" id="confetti" aria-hidden="true" hidden></div>
           <div class="card-actions">
             <button class="btn primary" id="btn-next">Next</button>
             <button class="btn secondary" id="btn-share" hidden>Share</button>
