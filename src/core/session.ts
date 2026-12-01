@@ -1,4 +1,4 @@
-import { buildGrid, probe, removePiece } from './rules';
+import { buildGrid, canLeave, isLocked, isShoo, probe, removePiece } from './rules';
 import type { Board, Piece } from './types';
 
 export type Mode = 'endless' | 'daily';
@@ -9,8 +9,12 @@ export const COMBO_MS = 1100;
 
 export type TapEvent =
   | { kind: 'none' }
-  | { kind: 'exit'; piece: Piece; combo: number; won: boolean }
-  | { kind: 'bump'; piece: Piece; steps: number; blocker: number; lost: boolean };
+  | { kind: 'exit'; piece: Piece; combo: number; won: boolean; unlocked?: number }
+  | { kind: 'bump'; piece: Piece; steps: number; blocker: number; lost: boolean }
+  /** A free sleepy shoo woke up (no heart lost); the next tap sends it. */
+  | { kind: 'wake'; piece: Piece }
+  /** A lock was tapped while its key is still on the board (no heart lost). */
+  | { kind: 'locked'; piece: Piece; key: number };
 
 /** Pure game-session state machine: no DOM, no timers — time is passed in. */
 export class Session {
@@ -27,6 +31,8 @@ export class Session {
   endedAt = -1;
   private lastClear = -Infinity;
   private byId = new Map<number, Piece>();
+  /** Sleepy shoos that have been woken. */
+  readonly awake = new Set<number>();
 
   constructor(
     readonly board: Board,
@@ -34,9 +40,10 @@ export class Session {
   ) {
     this.grid = buildGrid(board);
     for (const p of board.pieces) {
-      this.alive.add(p.id);
+      if (isShoo(p)) this.alive.add(p.id); // stones never leave and don't count
       this.byId.set(p.id, p);
     }
+    this.total = this.alive.size;
   }
 
   get over(): boolean {
@@ -45,9 +52,8 @@ export class Session {
   get won(): boolean {
     return this.over && this.alive.size === 0;
   }
-  get total(): number {
-    return this.board.pieces.length;
-  }
+  /** Shoos to clear (stones excluded). */
+  readonly total: number;
   /** Daily mode never fails; mistakes are counted for the share card instead. */
   get usesHearts(): boolean {
     return this.mode === 'endless';
@@ -61,10 +67,17 @@ export class Session {
   tap(r: number, c: number, now: number): TapEvent {
     if (this.over) return { kind: 'none' };
     const p = this.pieceAt(r, c);
-    if (!p) return { kind: 'none' };
+    if (!p || !isShoo(p)) return { kind: 'none' };
     if (this.startedAt < 0) this.startedAt = now;
 
+    // Locks shake harmlessly until their key has left — checked before the ray.
+    if (isLocked(this.board, this.grid, p)) return { kind: 'locked', piece: p, key: p.key! };
+
     const res = probe(this.board.size, this.grid, p);
+    if (res.free && this.asleep(p)) {
+      this.awake.add(p.id);
+      return { kind: 'wake', piece: p };
+    }
     if (res.free) {
       removePiece(this.board.size, this.grid, p);
       this.alive.delete(p.id);
@@ -74,7 +87,8 @@ export class Session {
       this.log.push(1);
       const won = this.alive.size === 0;
       if (won) this.endedAt = now;
-      return { kind: 'exit', piece: p, combo: this.combo, won };
+      const lock = p.kind === 'key' ? this.board.pieces.find((l) => l.kind === 'lock' && l.key === p.id) : undefined;
+      return { kind: 'exit', piece: p, combo: this.combo, won, unlocked: lock?.id };
     }
 
     this.bumps++;
@@ -92,19 +106,26 @@ export class Session {
     return { kind: 'bump', piece: p, steps: res.steps, blocker: res.blocker, lost };
   }
 
-  /** A currently-free piece to highlight, preferring ones that unblock the most. */
+  /** True for a sleepy shoo that hasn't been woken yet. */
+  asleep(p: Piece): boolean {
+    return p.kind === 'sleepy' && !this.awake.has(p.id);
+  }
+
+  /** A currently-movable piece to highlight, preferring ones that unblock the most. Never a lock or stone. */
   hint(): Piece | undefined {
     if (this.over) return undefined;
     let best: Piece | undefined;
     let bestScore = -1;
     for (const id of this.alive) {
       const p = this.byId.get(id)!;
-      if (!probe(this.board.size, this.grid, p).free) continue;
-      // Score = number of alive pieces whose ray this piece is blocking.
+      if (!canLeave(this.board, this.grid, p)) continue;
+      // Score = number of alive pieces whose ray this piece is blocking (+ the lock a key opens).
       let score = 0;
       for (const oid of this.alive) {
         if (oid === id) continue;
-        if (probe(this.board.size, this.grid, this.byId.get(oid)!).blocker === id) score++;
+        const o = this.byId.get(oid)!;
+        if (probe(this.board.size, this.grid, o).blocker === id) score++;
+        if (o.kind === 'lock' && o.key === id) score++;
       }
       if (score > bestScore) {
         bestScore = score;

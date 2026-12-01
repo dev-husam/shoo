@@ -16,6 +16,8 @@ export interface SaveData {
   bestStreak: number;
   lastDaily: string | null;
   tutorialDone: boolean;
+  /** Special-piece mechanics the player has already seen a coach tip for. */
+  seenKinds?: string[];
 }
 
 export interface DailyResult {

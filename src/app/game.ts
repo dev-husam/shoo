@@ -4,6 +4,8 @@ import { MAX_HEARTS, Session, type Mode } from '../core/session';
 import { dailyShareText, formatTime } from '../core/share';
 import { sfxBump, sfxClick, sfxLose, sfxShoo, sfxWin, setSoundEnabled, suspendAudio } from '../audio/sfx';
 import { bindTaps } from '../input/pointer';
+import { COACH_TIPS, pickCoachTip } from './coach';
+import type { Board } from '../core/types';
 import { haptic, shareText } from '../platform/feedback';
 import { flush, persist, type SaveData } from '../platform/storage';
 import { Renderer } from '../render/renderer';
@@ -21,6 +23,7 @@ export class Game {
   private session: Session | null = null;
   private dateKey = localDateKey();
   private timerId = 0;
+  private coachDefault: string | null = null;
 
   constructor(private save: SaveData) {
     const canvas = $<HTMLCanvasElement>('board');
@@ -101,6 +104,7 @@ export class Game {
     $('result').hidden = true;
     $('hud-title').textContent = mode === 'daily' ? `Daily #${dailyNumber(this.dateKey)}` : `Level ${this.save.level}`;
     $('coach').classList.toggle('gone', this.save.tutorialDone || mode === 'daily');
+    this.coachMechanic(board);
     showScreen('play');
     this.renderer.setPaused(false);
     this.renderer.load(board);
@@ -123,6 +127,13 @@ export class Game {
         persist(this.save);
       }
       if (ev.won) setTimeout(() => this.onWin(), 420);
+      if (ev.unlocked !== undefined) this.renderer.unlock(ev.unlocked);
+    } else if (ev.kind === 'wake') {
+      this.renderer.wake(ev.piece.id);
+      this.feedback('click');
+    } else if (ev.kind === 'locked') {
+      this.renderer.shake(ev.piece.id);
+      this.feedback('click');
     } else if (ev.kind === 'bump') {
       this.renderer.bump(ev.piece.id, ev.steps, ev.blocker);
       this.feedback('bump');
@@ -132,6 +143,22 @@ export class Game {
       if (ev.lost) setTimeout(() => this.onLose(), 450);
     }
     this.updateHud();
+  }
+
+  /** One-time coach tip the first time a board has a new special piece (both modes). */
+  private coachMechanic(board: Board): void {
+    const coach = $('coach');
+    this.coachDefault ??= coach.innerHTML;
+    const seen = this.save.seenKinds ?? [];
+    const tip = pickCoachTip(board, seen);
+    if (!tip) {
+      coach.innerHTML = this.coachDefault;
+      return;
+    }
+    coach.innerHTML = COACH_TIPS[tip];
+    coach.classList.remove('gone');
+    this.save.seenKinds = [...seen, tip];
+    persist(this.save);
   }
 
   private useHint(): void {
