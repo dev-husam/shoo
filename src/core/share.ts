@@ -14,6 +14,8 @@ export function dailyShareText(opts: {
   ms: number;
   streak: number;
   log: number[];
+  /** Played later from the archive: labelled, and no streak line. */
+  archive?: boolean;
 }): string {
   const glyph = ['🟥', '🟩', '💡'];
   const rows: string[] = [];
@@ -24,10 +26,10 @@ export function dailyShareText(opts: {
   const bits = [`${opts.bumps} bump${opts.bumps === 1 ? '' : 's'}`, formatTime(opts.ms)];
   if (opts.hints) bits.push(`${opts.hints} hint${opts.hints === 1 ? '' : 's'}`);
   return [
-    `Shoo! Daily #${opts.number} ${stars}`,
+    `Shoo! Daily #${opts.number}${opts.archive ? ' · archive' : ''} ${stars}`,
     bits.join(' · '),
     ...rows,
-    opts.streak > 1 ? `🔥 ${opts.streak}-day streak` : '',
+    opts.streak > 1 && !opts.archive ? `🔥 ${opts.streak}-day streak` : '',
     SHARE_URL,
   ]
     .filter(Boolean)

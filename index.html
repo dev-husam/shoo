@@ -16,6 +16,12 @@
       <section id="home" class="screen active" aria-label="Home">
         <div class="home-top">
           <span class="coin-pill" id="home-coins" role="status" aria-label="0 coins">🪙 0</span>
+          <button class="icon-btn" id="btn-stats" aria-label="Stats and achievements">
+            <svg viewBox="0 0 24 24"><path d="M5 20V11M12 20V4M19 20v-6" /></svg>
+          </button>
+          <button class="icon-btn" id="btn-archive" aria-label="Past dailies">
+            <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3" /><path d="M4 10h16M9 3v4M15 3v4" /></svg>
+          </button>
           <button class="icon-btn" id="btn-sound" aria-label="Toggle sound"></button>
           <button class="icon-btn" id="btn-haptics" aria-label="Toggle vibration"></button>
         </div>
@@ -91,6 +97,40 @@
         <div class="col-grid" id="col-grid-theme" role="tabpanel" aria-labelledby="tab-theme" hidden></div>
       </section>
 
+      <!-- ARCHIVE (src/features/retention.ts) -->
+      <section id="archive" class="screen" aria-labelledby="archive-title">
+        <header class="hud">
+          <button class="icon-btn" id="btn-archive-back" aria-label="Back to menu">
+            <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></svg>
+          </button>
+          <div class="hud-title">
+            <strong id="archive-title">Past dailies</strong>
+            <span id="archive-sub"></span>
+          </div>
+          <span class="hud-spacer" aria-hidden="true"></span>
+        </header>
+        <div class="month-nav">
+          <button class="icon-btn" id="btn-month-prev" aria-label="Previous month"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></svg></button>
+          <h2 id="month-label" aria-live="polite"></h2>
+          <button class="icon-btn" id="btn-month-next" aria-label="Next month"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" /></svg></button>
+        </div>
+        <div class="cal-head" aria-hidden="true"><span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span></div>
+        <div class="cal" id="cal"></div>
+        <p class="cal-note">Tap a missed day to play it. Archive plays never change your streak.</p>
+      </section>
+
+      <!-- STATS (src/features/retention.ts) -->
+      <section id="stats" class="screen" aria-labelledby="stats-title">
+        <header class="hud">
+          <button class="icon-btn" id="btn-stats-back" aria-label="Back to menu">
+            <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></svg>
+          </button>
+          <div class="hud-title"><strong id="stats-title">Stats</strong></div>
+          <span class="hud-spacer" aria-hidden="true"></span>
+        </header>
+        <div class="scroll" id="stats-body"></div>
+      </section>
+
       <!-- RESULT -->
       <div id="result" class="modal" role="dialog" aria-modal="true" aria-labelledby="result-title" hidden>
         <div class="card">
@@ -102,11 +142,13 @@
           <div class="card-actions">
             <button class="btn primary" id="btn-next">Next</button>
             <button class="btn secondary" id="btn-share" hidden>Share</button>
+            <button class="btn ghost" id="btn-to-archive" hidden>Past dailies</button>
             <button class="btn ghost" id="btn-home">Menu</button>
           </div>
           <p class="toast" id="toast" aria-live="polite"></p>
         </div>
       </div>
+      <div id="ach-toast" class="ach-toast" role="status" aria-live="polite"></div>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>

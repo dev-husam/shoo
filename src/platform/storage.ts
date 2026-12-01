@@ -21,6 +21,13 @@ export interface SaveData {
   seenKinds?: string[];
   /** Coins, owned cosmetics and what's equipped (optional; defaults resolved in features/progression). */
   progression?: ProgressionSave;
+  /** Lifetime stats (src/features/stats). Optional: filled by normalizeRetention on load. */
+  stats?: import('../features/stats/stats').StatsData;
+  /** Unlocked achievement ids → local date key of unlock. */
+  achievements?: Record<string, string>;
+  /** Streak savers held (0..2) and the days they covered. */
+  freezes?: number;
+  frozenDays?: string[];
 }
 
 export interface DailyResult {
@@ -29,6 +36,8 @@ export interface DailyResult {
   ms: number;
   /** Tap log: 1 = clean, 0 = bump, 2 = hint (for the share grid). */
   log: number[];
+  /** Played later from the archive: never counts toward the streak. */
+  archive?: boolean;
 }
 
 const KEY = 'shoo.save.v1';
