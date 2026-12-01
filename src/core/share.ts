@@ -17,7 +17,7 @@ export function dailyShareText(opts: {
   /** Played later from the archive: labelled, and no streak line. */
   archive?: boolean;
 }): string {
-  const glyph = ['🟥', '🟩', '💡'];
+  const glyph = ['🟥', '🟩', '💡', '↩️'];
   const rows: string[] = [];
   for (let i = 0; i < opts.log.length; i += 10) {
     rows.push(opts.log.slice(i, i + 10).map((v) => glyph[v] ?? '⬜').join(''));

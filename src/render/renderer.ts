@@ -1,7 +1,16 @@
 import { DC, DR, type Board, type Piece } from '../core/types';
 import { bump, clamp01, easeInCubic, easeOutBack } from './anim';
 import { drawKey, drawPadlock, drawSleepyEyes, drawStone, drawZ } from './kinds';
+import { Particles, Popups } from './particles';
+import { buildPatterns } from './patterns';
 import type { Theme } from './theme';
+
+/** Accessibility / comfort switches from the settings screen. */
+export interface RenderOptions {
+  colorBlind: boolean;
+  highContrast: boolean;
+  reduceMotion: boolean;
+}
 
 /** Per-piece transient visual state. */
 interface Fx {
@@ -20,6 +29,8 @@ interface Fx {
   wakeAt?: number;
   /** Lock opened: padlock pops off. */
   unlockAt?: number;
+  /** Undo: slides back onto the board (reverse of exit). */
+  returnAt?: number;
 }
 
 const EXIT_MS = 380;
@@ -37,6 +48,11 @@ export interface SkinPainter {
   /** Replaces the face: head-local space, origin at head-cell centre, −y = travel direction, s = cell size. */
   head?(ctx: CanvasRenderingContext2D, s: number, p: Piece, theme: Theme, asleep: boolean): void;
 }
+const RETURN_MS = 420;
+const BOARD_SHAKE_MS = 280;
+const DASH = [6, 5];
+const NO_DASH: number[] = [];
+const easeOutCubic = (t: number): number => 1 - (1 - t) ** 3;
 
 /**
  * Canvas renderer with a dirty-flag loop: requestAnimationFrame only runs while
@@ -60,6 +76,12 @@ export class Renderer {
   private dirty = false;
   private paused = false;
   private skin: SkinPainter = {};
+  private particles = new Particles();
+  private popups = new Popups();
+  private opts: RenderOptions = { colorBlind: false, highContrast: false, reduceMotion: false };
+  private patterns: CanvasPattern[] = [];
+  private boardShakeAt = -Infinity;
+  private focus: [number, number] | null = null;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -82,6 +104,69 @@ export class Renderer {
     this.invalidate();
   }
 
+  setOptions(o: RenderOptions): void {
+    this.opts = { ...o };
+    this.patterns = o.colorBlind ? buildPatterns(this.ctx, this.cell, this.dpr) : [];
+    if (o.reduceMotion) {
+      this.particles.clear();
+      this.popups.clear();
+    }
+    this.invalidate();
+  }
+
+  /** Keyboard focus cell (drawn as a dashed ring), or null to hide it. */
+  setFocus(cell: [number, number] | null): void {
+    this.focus = cell;
+    this.invalidate();
+  }
+
+  /** Floating "×N combo!" label over a cleared piece. */
+  comboPop(id: number, n: number): void {
+    const p = this.pieceById(id);
+    if (!p) return;
+    const [x, y] = this.centreOf(p);
+    // Keep the label inside the board so it never clips at the canvas edge.
+    const half = this.cell * 1.7;
+    const size = this.cell * (this.board?.size ?? 0);
+    const cx = Math.max(this.ox + half, Math.min(this.ox + size - half, x));
+    this.popups.add(performance.now(), cx, y, `×${n} combo!`);
+    this.invalidate();
+  }
+
+  /** Win confetti fountain from the board. */
+  celebrate(): void {
+    if (this.opts.reduceMotion || !this.board) return;
+    const n = this.board.size;
+    this.particles.confetti(performance.now(), this.ox + (n * this.cell) / 2, this.oy + n * this.cell * 0.6, 120, this.cell, this.theme.pieces.length);
+    this.invalidate();
+  }
+
+  /** Undo of a key's clear: its lock shuts again. */
+  relock(id: number): void {
+    const f = this.fxOf(id);
+    f.unlockAt = undefined;
+    this.shut.add(id);
+    f.shakeAt = performance.now();
+    this.invalidate();
+  }
+
+  /** Undo of a clear: the piece glides back in along its path. */
+  unexit(id: number): void {
+    this.gone.delete(id);
+    const f = this.fxOf(id);
+    f.exitAt = undefined;
+    f.returnAt = performance.now();
+    this.invalidate();
+  }
+
+  /** Undo of a bump: a little forgiving wiggle. */
+  unbump(id: number): void {
+    const f = this.fxOf(id);
+    f.bumpAt = undefined;
+    f.hintAt = performance.now() - HINT_MS * 0.55;
+    this.invalidate();
+  }
+
   setPaused(p: boolean): void {
     this.paused = p;
     if (!p) this.invalidate();
@@ -93,6 +178,9 @@ export class Renderer {
     this.fx.clear();
     this.asleep = new Set(board.pieces.filter((p) => p.kind === 'sleepy').map((p) => p.id));
     this.shut = new Set(board.pieces.filter((p) => p.kind === 'lock').map((p) => p.id));
+    this.particles.clear();
+    this.popups.clear();
+    this.focus = null;
     const now = performance.now();
     // Staggered pop-in, centre outwards.
     const mid = (board.size - 1) / 2;
@@ -104,7 +192,13 @@ export class Renderer {
   }
 
   exit(id: number): void {
-    this.fxOf(id).exitAt = performance.now();
+    const now = performance.now();
+    this.fxOf(id).exitAt = now;
+    const p = this.pieceById(id);
+    if (p && !this.opts.reduceMotion) {
+      const [x, y] = this.centreOf(p);
+      this.particles.burst(now, x, y, p.color, 10 + p.len * 4, this.cell, DC[p.dir], DR[p.dir]);
+    }
     this.invalidate();
   }
 
@@ -112,6 +206,7 @@ export class Renderer {
     const now = performance.now();
     Object.assign(this.fxOf(id), { bumpAt: now, bumpSteps: steps });
     if (blocker >= 0) this.fxOf(blocker).shakeAt = now + BUMP_MS * 0.4;
+    if (!this.opts.reduceMotion) this.boardShakeAt = now + BUMP_MS * 0.4;
     this.invalidate();
   }
 
@@ -154,6 +249,18 @@ export class Renderer {
     if (!this.raf && !this.paused) this.raf = requestAnimationFrame(this.frame);
   }
 
+  private pieceById(id: number): Piece | undefined {
+    if (!this.board) return undefined;
+    for (const p of this.board.pieces) if (p.id === id) return p;
+    return undefined;
+  }
+
+  /** Canvas-space centre of a piece's body. */
+  private centreOf(p: Piece): [number, number] {
+    const k = (p.len - 1) / 2;
+    return [this.ox + (p.c - DC[p.dir] * k + 0.5) * this.cell, this.oy + (p.r - DR[p.dir] * k + 0.5) * this.cell];
+  }
+
   private fxOf(id: number): Fx {
     let f = this.fx.get(id);
     if (!f) this.fx.set(id, (f = {}));
@@ -175,6 +282,7 @@ export class Renderer {
     this.cell = Math.floor(Math.min(this.w, this.h) / n);
     this.ox = Math.floor((this.w - this.cell * n) / 2);
     this.oy = Math.floor((this.h - this.cell * n) / 2);
+    if (this.opts.colorBlind) this.patterns = buildPatterns(this.ctx, this.cell, this.dpr);
     this.invalidate();
   }
 
@@ -196,6 +304,13 @@ export class Renderer {
 
     const n = board.size;
     const size = cell * n;
+    let animating = false;
+    // Gentle whole-board shake on a bump.
+    const st = (now - this.boardShakeAt) / BOARD_SHAKE_MS;
+    if (st >= 0 && st < 1) {
+      ctx.translate(Math.sin(st * Math.PI * 5) * (1 - st) * cell * 0.07, 0);
+      animating = true;
+    } else if (st < 0) animating = true;
     // Board well.
     ctx.fillStyle = theme.well;
     roundRect(ctx, this.ox, this.oy, size, size, cell * 0.28);
@@ -209,7 +324,6 @@ export class Renderer {
         ctx.fill();
       }
 
-    let animating = false;
     for (const p of board.pieces) {
       if (this.gone.has(p.id)) continue;
       const f = this.fx.get(p.id);
@@ -224,6 +338,15 @@ export class Renderer {
         scale = t <= 0 ? 0 : easeOutBack(t);
         if (t < 1) animating = true;
         else f.spawnAt = undefined;
+      }
+      if (f?.returnAt !== undefined) {
+        const t = clamp01((now - f.returnAt) / RETURN_MS);
+        const dist = (1 - easeOutCubic(t)) * (n + p.len + 1) * cell;
+        dx += DC[p.dir] * dist;
+        dy += DR[p.dir] * dist;
+        alpha = 0.4 + 0.6 * t;
+        if (t < 1) animating = true;
+        else f.returnAt = undefined;
       }
       if (f?.exitAt !== undefined) {
         const t = clamp01((now - f.exitAt) / EXIT_MS);
@@ -281,6 +404,20 @@ export class Renderer {
 
       this.drawPiece(p, dx, dy, scale, alpha, hintGlow, open);
     }
+
+    if (this.focus) {
+      const [fr, fc] = this.focus;
+      ctx.strokeStyle = theme.ink;
+      ctx.lineWidth = Math.max(2, cell * 0.06);
+      ctx.setLineDash(DASH);
+      roundRect(ctx, this.ox + fc * cell + 2, this.oy + fr * cell + 2, cell - 4, cell - 4, cell * 0.22);
+      ctx.stroke();
+      ctx.setLineDash(NO_DASH);
+    }
+    if (this.particles.draw(ctx, now, theme.pieces)) animating = true;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    if (this.popups.draw(ctx, now, Math.min(30, cell * 0.36), theme.ink, theme.bg, this.opts.reduceMotion ? 0 : cell * 0.9)) animating = true;
     return animating;
   }
 
@@ -331,6 +468,23 @@ export class Renderer {
       ctx.clip();
       this.skin.body(ctx, x, y, w, h, p, cell);
       ctx.restore();
+    }
+    // Colour-blind pattern over any skin decoration (skins may change the hue, never the pattern).
+    const pat = this.patterns[p.color];
+    if (pat) {
+      // Pattern space follows the piece so stripes don't slide while it moves.
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.fillStyle = pat;
+      roundRect(ctx, 0, 0, w, h, rad);
+      ctx.fill();
+      ctx.restore();
+    }
+    if (this.opts.highContrast) {
+      ctx.strokeStyle = theme.ink;
+      ctx.lineWidth = Math.max(2, cell * 0.05);
+      roundRect(ctx, x, y, w, h, rad); // skins may have replaced the current path
+      ctx.stroke();
     }
     const asleep = this.asleep.has(p.id);
     this.drawKindGlyphs(p, x, y, w, dx, dy, alpha, asleep, open);

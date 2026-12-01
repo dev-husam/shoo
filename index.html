@@ -22,8 +22,9 @@
           <button class="icon-btn" id="btn-archive" aria-label="Past dailies">
             <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3" /><path d="M4 10h16M9 3v4M15 3v4" /></svg>
           </button>
-          <button class="icon-btn" id="btn-sound" aria-label="Toggle sound"></button>
-          <button class="icon-btn" id="btn-haptics" aria-label="Toggle vibration"></button>
+          <button class="icon-btn" id="btn-settings" aria-label="Settings">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" /><path d="M12 2.8v2.4M12 18.8v2.4M21.2 12h-2.4M5.2 12H2.8M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7M18.5 18.5l-1.7-1.7M7.2 7.2L5.5 5.5" /><circle cx="12" cy="12" r="6.4" /></svg>
+          </button>
         </div>
         <div class="brand">
           <div class="mascot" aria-hidden="true"></div>
@@ -63,9 +64,13 @@
         </header>
         <div class="status">
           <div id="hearts" class="hearts" aria-label="Hearts"></div>
+          <button class="pill-btn" id="btn-undo" aria-label="Undo last move (one per level)" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5" /><path d="M4 9h10a6 6 0 0 1 0 12h-3" /></svg>
+            <span>Undo</span>
+          </button>
           <div id="timer" class="timer">0:00</div>
         </div>
-        <div class="board-wrap"><canvas id="board" aria-label="Puzzle board"></canvas></div>
+        <div class="board-wrap"><canvas id="board" tabindex="0" role="application" aria-roledescription="puzzle board" aria-label="Puzzle board. Arrow keys move, Enter shoos, H for a hint, U to undo."></canvas></div>
         <p class="coach gone" id="coach">Tap a shoo to send it off the board.<br />Blocked ones bump back — careful!</p>
       </section>
 
@@ -131,6 +136,68 @@
         <div class="scroll" id="stats-body"></div>
       </section>
 
+      <!-- SETTINGS -->
+      <section id="settings" class="screen" aria-labelledby="settings-title">
+        <header class="hud">
+          <button class="icon-btn" id="btn-settings-back" aria-label="Back to menu">
+            <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></svg>
+          </button>
+          <div class="hud-title"><strong id="settings-title" role="heading" aria-level="1">Settings</strong></div>
+          <span class="hud-spacer" aria-hidden="true"></span>
+        </header>
+        <div class="settings-list">
+          <h2 class="set-group">Sound</h2>
+          <div class="set-row">
+            <button class="switch" role="switch" data-pref="sound" id="set-sound" aria-checked="true"><span>Sound effects</span><i aria-hidden="true"></i></button>
+            <input type="range" min="0" max="100" step="5" data-vol="sfxVol" aria-label="Sound effects volume" />
+          </div>
+          <div class="set-row">
+            <button class="switch" role="switch" data-pref="music" aria-checked="false"><span>Music</span><i aria-hidden="true"></i></button>
+            <input type="range" min="0" max="100" step="5" data-vol="musicVol" aria-label="Music volume" />
+          </div>
+          <div class="set-row">
+            <button class="switch" role="switch" data-pref="haptics" aria-checked="true"><span>Vibration</span><i aria-hidden="true"></i></button>
+          </div>
+
+          <h2 class="set-group">Accessibility</h2>
+          <div class="set-row">
+            <button class="switch" role="switch" data-pref="colorBlind" aria-checked="false" aria-describedby="cb-note"><span>Colour-blind patterns</span><i aria-hidden="true"></i></button>
+            <p class="set-note" id="cb-note">Each colour gets its own stripes, dots or zigzags.</p>
+          </div>
+          <div class="set-row">
+            <button class="switch" role="switch" data-pref="highContrast" aria-checked="false"><span>High contrast</span><i aria-hidden="true"></i></button>
+          </div>
+          <div class="set-row">
+            <button class="switch" role="switch" data-pref="largeUi" aria-checked="false"><span>Larger text &amp; buttons</span><i aria-hidden="true"></i></button>
+          </div>
+          <fieldset class="set-row segmented">
+            <legend>Reduce motion</legend>
+            <label><input type="radio" name="motion" value="system" /><span>System</span></label>
+            <label><input type="radio" name="motion" value="on" /><span>On</span></label>
+            <label><input type="radio" name="motion" value="off" /><span>Off</span></label>
+          </fieldset>
+
+          <h2 class="set-group">Progress</h2>
+          <div class="set-row">
+            <button class="btn ghost danger" id="btn-reset">Reset progress…</button>
+            <div class="reset-confirm" id="reset-confirm" role="alertdialog" aria-labelledby="reset-q" hidden>
+              <p id="reset-q">Clear your levels, streaks, daily results, coins, collection, stats and achievements? Settings stay. This can't be undone.</p>
+              <div class="reset-actions">
+                <button class="btn secondary" id="btn-reset-no">Keep</button>
+                <button class="btn primary" id="btn-reset-yes">Reset</button>
+              </div>
+            </div>
+            <p class="set-note" id="reset-done" aria-live="polite"></p>
+          </div>
+
+          <h2 class="set-group">About</h2>
+          <div class="set-row about">
+            <a id="privacy-link" href="https://dev-husam.github.io/shoo/privacy.html" target="_blank" rel="noopener">Privacy policy</a>
+            <span id="app-version">Version</span>
+          </div>
+        </div>
+      </section>
+
       <!-- RESULT -->
       <div id="result" class="modal" role="dialog" aria-modal="true" aria-labelledby="result-title" hidden>
         <div class="card">
@@ -150,6 +217,7 @@
       </div>
       <div id="ach-toast" class="ach-toast" role="status" aria-live="polite"></div>
     </main>
+    <div id="announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
