@@ -14,8 +14,8 @@
   --danger: #e5383b;
   --radius: 22px;
   --font: ui-rounded, 'SF Pro Rounded', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --safe-t: env(safe-area-inset-top, 0px);
-  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-t: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --safe-b: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -87,7 +87,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .brand { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
 .mascot {
   width: 132px; height: 132px; margin-bottom: 8px;
-  background: url('./mascot.svg') center / contain no-repeat;
+  background: url('/mascot.svg') center / contain no-repeat;
   animation: bob 2.6s ease-in-out infinite;
 }
 @keyframes bob { 50% { transform: translateY(-8px) rotate(-3deg); } }
