@@ -45,3 +45,22 @@ export function removePiece(size: number, grid: Int16Array, p: Piece): void {
     if (grid[r * size + c] === p.id) grid[r * size + c] = -1;
   }
 }
+
+/** Stones are scenery: they block rays but never move and don't count towards the win. */
+export const isShoo = (p: Piece): boolean => p.kind !== 'stone';
+
+/** A lock is shut while its key is still on the board (key pieces are 1 cell, so one grid read). */
+export function isLocked(board: Board, grid: Int16Array, p: Piece): boolean {
+  if (p.kind !== 'lock' || p.key === undefined) return false;
+  const k = board.pieces[p.key];
+  return !!k && grid[k.r * board.size + k.c] === k.id;
+}
+
+/**
+ * Whether a tap would send this piece off the board right now (sleepy state aside).
+ * Every mechanic is monotone — removing a piece only ever frees or unlocks others — so
+ * greedily removing movable pieces is a complete solver.
+ */
+export function canLeave(board: Board, grid: Int16Array, p: Piece): boolean {
+  return isShoo(p) && !isLocked(board, grid, p) && probe(board.size, grid, p).free;
+}
