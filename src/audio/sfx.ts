@@ -28,6 +28,11 @@ export function audioContext(): AudioContext | null {
   return ctx;
 }
 
+/** The context if one exists — never creates (or resumes) one. */
+export function existingAudioContext(): AudioContext | null {
+  return ctx;
+}
+
 function ac(): AudioContext | null {
   if (!enabled || sfxVol <= 0) return null;
   const a = audioContext();

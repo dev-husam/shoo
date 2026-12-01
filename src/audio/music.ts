@@ -1,4 +1,4 @@
-import { audioContext } from './sfx';
+import { audioContext, existingAudioContext } from './sfx';
 
 /**
  * Calm generative background music — no audio files.
@@ -71,7 +71,7 @@ function voice(a: AudioContext, out: AudioNode, freq: number, t: number, dur: nu
 }
 
 function schedule(): void {
-  const a = audioContext();
+  const a = existingAudioContext();
   if (!a || !bus) return;
   const horizon = a.currentTime + LOOKAHEAD;
   while (nextTime < horizon) {
@@ -113,7 +113,7 @@ export function stopMusic(fade = 0.6): void {
 export function pauseMusic(fade = 0.3): void {
   clearTimeout(timer);
   timer = 0;
-  const a = audioContext();
+  const a = existingAudioContext();
   if (a && bus) {
     bus.gain.cancelScheduledValues(a.currentTime);
     bus.gain.setValueAtTime(Math.max(0.0001, bus.gain.value), a.currentTime);
@@ -139,7 +139,7 @@ export function setMusicVolume(v: number): void {
     startMusic();
     return;
   }
-  const a = audioContext();
+  const a = existingAudioContext();
   if (a && bus && timer) {
     bus.gain.cancelScheduledValues(a.currentTime);
     bus.gain.setTargetAtTime(level(), a.currentTime, 0.1);
@@ -148,7 +148,7 @@ export function setMusicVolume(v: number): void {
 
 /** Dip under the win jingle, then swell back. */
 export function duckMusic(seconds = 2.2): void {
-  const a = audioContext();
+  const a = existingAudioContext();
   if (!a || !bus || !timer) return;
   const t = a.currentTime;
   bus.gain.cancelScheduledValues(t);

@@ -201,7 +201,7 @@ export class Game {
         `${shooName(ev.piece)} is blocked${blocker ? ` by ${shooName(blocker)}` : ''}.` +
           (s.usesHearts ? ` ${s.hearts} heart${s.hearts === 1 ? '' : 's'} left.` : ''),
       );
-      $('hearts').classList.remove('hit');
+      $('hearts').classList.remove('hit', 'heal');
       void $('hearts').offsetWidth; // restart CSS animation
       $('hearts').classList.add('hit');
       if (ev.lost) setTimeout(() => this.onLose(), 450);
@@ -228,7 +228,7 @@ export class Game {
       announce(`Undone: ${shooName(u.piece)} is back. ${s.alive.size} left.`);
     } else {
       this.renderer.unbump(u.piece.id);
-      $('hearts').classList.remove('hit');
+      $('hearts').classList.remove('hit', 'heal');
       void $('hearts').offsetWidth;
       $('hearts').classList.add('heal');
       announce(s.usesHearts ? `Undone: heart refunded. ${s.hearts} hearts.` : 'Undone: bump removed.');
