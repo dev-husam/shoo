@@ -1,21 +1,16 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
+# Shoo! release shrinking rules (R8, see android/app/build.gradle).
 #
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# Capacitor's own consumer rules (shipped in @capacitor/android) already keep every
+# @CapacitorPlugin class and its @PluginMethod methods, which the bridge finds by reflection
+# using the class names in assets/capacitor.plugins.json. The default
+# proguard-android-optimize.txt keeps @JavascriptInterface methods used by the WebView bridge.
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Keep line numbers so Play Console can de-obfuscate crash stack traces with mapping.txt
+# (the release workflow uploads mapping.txt next to the .aab).
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
-
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Belt and braces for the WebView bridge: any class exposing a JS interface keeps it.
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
