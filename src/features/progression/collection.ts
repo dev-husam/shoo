@@ -1,9 +1,11 @@
 import type { Board } from '../../core/types';
+import { fmtNum, t, tn } from '../../i18n';
 import { Renderer } from '../../render/renderer';
 import { $, onTap, showScreen } from '../../ui/dom';
 import { boardTheme } from '../cosmetics/boardThemes';
 import { skinPainter } from '../cosmetics/skins';
 import { buy, catalog, coinsOf, equip, equipped, findItem, ownedCount, owns, type HasProgression, type ItemKind } from './economy';
+import { itemName } from './ui';
 
 /** 3×3 showcase with all five colours and all four directions. */
 const PREVIEW: Board = {
@@ -55,6 +57,13 @@ export class Collection {
     this.setTab(this.tab, false);
   }
 
+  /** Language changed: rename the tiles and refresh every label. */
+  relabel(): void {
+    if (!this.preview) return;
+    for (const t of this.tiles) t.el.querySelector('.tile-name')!.textContent = itemName(t.kind, t.id);
+    this.renderSelection(false);
+  }
+
   /** Re-draw all canvases with the current equipped look (theme or system dark mode changed). */
   refresh(): void {
     if (!this.preview) return;
@@ -73,7 +82,7 @@ export class Collection {
         const el = document.createElement('button');
         el.className = 'tile';
         el.innerHTML = `<span class="thumb"><canvas aria-hidden="true"></canvas></span><span class="tile-name"></span><span class="tile-tag"></span>`;
-        el.querySelector('.tile-name')!.textContent = item.name;
+        el.querySelector('.tile-name')!.textContent = itemName(kind, item.id);
         grid.append(el);
         const r = new Renderer(el.querySelector('canvas')!, boardTheme(equipped(this.save, 'theme')));
         r.load(THUMB);
@@ -104,23 +113,24 @@ export class Collection {
   private renderSelection(replay: boolean): void {
     const s = this.save;
     const coins = coinsOf(s);
-    $('col-coins').textContent = `🪙 ${coins.toLocaleString()}`;
-    $('col-coins').setAttribute('aria-label', `${coins} coins`);
+    $('col-coins').textContent = `🪙 ${fmtNum(coins)}`;
+    $('col-coins').setAttribute('aria-label', tn('coins', coins));
     const { owned, total } = ownedCount(s);
-    $('col-count').textContent = `${owned} / ${total} collected`;
+    $('col-count').textContent = t('home.collected', { owned, total });
 
-    for (const t of this.tiles) {
-      const item = findItem(t.kind, t.id)!;
-      const have = owns(s, t.kind, t.id);
-      const on = equipped(s, t.kind) === t.id;
-      const tag = on ? '✓ On' : have ? 'Owned' : `🪙 ${item.price}`;
-      t.el.querySelector('.tile-tag')!.textContent = tag;
-      t.el.classList.toggle('locked', !have);
-      t.el.classList.toggle('on', on);
-      t.el.setAttribute('aria-current', String(this.sel[t.kind] === t.id));
-      t.el.setAttribute('aria-pressed', String(on));
-      const state = on ? 'in use' : have ? 'owned' : `locked, ${item.price} coins`;
-      t.el.setAttribute('aria-label', `${item.name} ${t.kind === 'skin' ? 'shoo skin' : 'board'}, ${state}`);
+    for (const tile of this.tiles) {
+      const item = findItem(tile.kind, tile.id)!;
+      const have = owns(s, tile.kind, tile.id);
+      const on = equipped(s, tile.kind) === tile.id;
+      const tag = on ? t('col.tagOn') : have ? t('col.tagOwned') : `🪙 ${fmtNum(item.price)}`;
+      tile.el.querySelector('.tile-tag')!.textContent = tag;
+      tile.el.classList.toggle('locked', !have);
+      tile.el.classList.toggle('on', on);
+      tile.el.setAttribute('aria-current', String(this.sel[tile.kind] === tile.id));
+      tile.el.setAttribute('aria-pressed', String(on));
+      const state = on ? t('col.stateOn') : have ? t('col.stateOwned') : tn('col.stateLocked', item.price);
+      const name = itemName(tile.kind, tile.id);
+      tile.el.setAttribute('aria-label', t(tile.kind === 'skin' ? 'col.skinAria' : 'col.boardAria', { name, state }));
     }
 
     // Preview: the selected item of this tab, combined with what's equipped in the other.
@@ -131,7 +141,8 @@ export class Collection {
     p.setTheme(boardTheme(kind === 'theme' ? id : equipped(s, 'theme')));
     p.setSkin(skinPainter(kind === 'skin' ? id : equipped(s, 'skin')));
     if (replay) p.load(PREVIEW);
-    $('col-name').textContent = item.name;
+    const name = itemName(kind, id);
+    $('col-name').textContent = name;
 
     const btn = $<HTMLButtonElement>('btn-col-action');
     const have = owns(s, kind, id);
@@ -139,24 +150,29 @@ export class Collection {
     const short = item.price - coins;
     btn.classList.toggle('muted', on || (!have && short > 0));
     btn.setAttribute('aria-disabled', String(on || (!have && short > 0)));
-    if (on) btn.textContent = 'In use ✓';
-    else if (have) btn.textContent = 'Use this';
-    else if (short > 0) btn.textContent = `${short} more 🪙 to go`;
-    else btn.textContent = `Unlock · 🪙 ${item.price}`;
+    if (on) btn.textContent = t('col.inUse');
+    else if (have) btn.textContent = t('col.use');
+    else if (short > 0) btn.textContent = t('col.short', { n: short });
+    else btn.textContent = t('col.unlock', { price: item.price });
     btn.setAttribute(
       'aria-label',
-      on ? `${item.name} is in use` : have ? `Use ${item.name}` : short > 0 ? `${short} more coins needed for ${item.name}` : `Unlock ${item.name} for ${item.price} coins`,
+      on
+        ? t('col.inUseAria', { name })
+        : have
+          ? t('col.useAria', { name })
+          : short > 0
+            ? tn('col.shortAria', short, { name })
+            : tn('col.unlockAria', item.price, { name }),
     );
   }
 
   private act(): void {
     const kind = this.tab;
     const id = this.sel[kind];
-    const name = findItem(kind, id)?.name ?? '';
     const note = $('col-note');
     if (!owns(this.save, kind, id)) {
       if (buy(this.save, kind, id) !== 'bought') return;
-      note.textContent = `${name} unlocked — looking sharp!`;
+      note.textContent = t('col.unlocked', { name: itemName(kind, id) });
     } else if (equipped(this.save, kind) === id) {
       return;
     } else {

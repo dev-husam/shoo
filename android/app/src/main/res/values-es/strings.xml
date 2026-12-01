@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
+<!-- Launcher name. The brand name "Shoo!" is kept in every language (see docs/store/README.md). -->
+<resources>
+    <string name="app_name">Shoo!</string>
+    <string name="title_activity_main">Shoo!</string>
+</resources>

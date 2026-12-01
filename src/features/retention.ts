@@ -1,8 +1,8 @@
 import { dailyNumber } from '../core/daily';
-import { formatTime } from '../core/share';
+import { fmtDate, fmtNum, fmtPercent, fmtTime, t, tn, weekdayInitials } from '../i18n';
 import { persist, type SaveData } from '../platform/storage';
 import { $, onTap, showScreen } from '../ui/dom';
-import { ACHIEVEMENTS, newlyUnlocked, type AchievementContext } from './achievements/achievements';
+import { ACHIEVEMENTS, achievementText, newlyUnlocked, type AchievementContext } from './achievements/achievements';
 import { buildMonth, monthOf, shiftMonth, type DayCell } from './archive/calendar';
 import { todayKey } from './clock';
 import { normalizeRetention } from './stats/migrate';
@@ -10,15 +10,15 @@ import { recordGame, summarize, type GameResult, type StatsData } from './stats/
 import { completeDaily, reconcile, type StreakState } from './streak/streak';
 import { showToast } from './toast';
 
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const STATUS_LABEL: Record<DayCell['status'], string> = {
-  done: '',
-  missed: 'missed, tap to play',
-  today: "today's puzzle",
-  frozen: 'covered by a streak saver, tap to play',
-  future: 'not yet',
-  before: '',
-};
+const STATUS_KEY = {
+  missed: 'archive.missed',
+  today: 'archive.today',
+  frozen: 'archive.frozen',
+  future: 'archive.future',
+} as const satisfies Partial<Record<DayCell['status'], string>>;
+
+/** Escape catalogue text before it goes into innerHTML. */
+const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 export interface RetentionHooks {
   /** Play (or show) the daily for a date key. Today's key plays normally. */
@@ -74,7 +74,7 @@ export class Retention {
     this.applyStreak(r.state);
     if (r.usedFreeze) {
       persist(this.save);
-      showToast('❄️', 'Streak saved!', 'A streak saver covered the day you missed.');
+      showToast('❄️', t('toast.saved'), t('toast.savedBody'));
       this.evaluate();
     }
   }
@@ -83,17 +83,18 @@ export class Retention {
   completeDaily(today: string): void {
     const r = completeDaily(this.streakState, today);
     this.applyStreak(r.state);
-    if (r.usedFreeze) showToast('❄️', 'Streak saved!', 'A streak saver covered the day you missed.');
-    if (r.earnedFreeze) showToast('❄️', 'Streak saver earned', `${r.state.streak} days in a row! Miss one day and it keeps your streak.`);
+    if (r.usedFreeze) showToast('❄️', t('toast.saved'), t('toast.savedBody'));
+    if (r.earnedFreeze) showToast('❄️', t('toast.earned'), tn('toast.earnedBody', r.state.streak));
   }
 
   /** Home line under the buttons. */
   streakLine(): string {
     const s = this.save;
     const parts: string[] = [];
-    if (s.streak > 0) parts.push(`🔥 ${s.streak}-day streak${s.bestStreak > s.streak ? ` · best ${s.bestStreak}` : ''}`);
-    if (s.freezes > 0) parts.push(`❄️ ${s.freezes} saver${s.freezes === 1 ? '' : 's'}`);
-    return parts.join(' · ');
+    if (s.streak > 0) parts.push(tn('streak.days', s.streak));
+    if (s.streak > 0 && s.bestStreak > s.streak) parts.push(t('streak.best', { n: s.bestStreak }));
+    if (s.freezes > 0) parts.push(tn('streak.savers', s.freezes));
+    return parts.join(t('sep'));
   }
 
   // ---------- Stats + achievements ----------
@@ -128,7 +129,7 @@ export class Retention {
     const today = todayKey();
     for (const a of newlyUnlocked(ctx, s.achievements)) {
       s.achievements[a.id] = today;
-      if (!silent) showToast(a.icon, 'Achievement unlocked', a.title);
+      if (!silent) showToast(a.icon, t('toast.achievement'), achievementText(a.id).title);
     }
   }
 
@@ -143,35 +144,37 @@ export class Retention {
     const s = this.save;
     const v = summarize(s.stats as StatsData, s);
     const tile = (n: string | number, label: string): string =>
-      `<div class="stat"><strong>${n}</strong><span>${label}</span></div>`;
+      `<div class="stat"><strong dir="ltr">${typeof n === 'number' ? fmtNum(n) : n}</strong><span>${esc(label)}</span></div>`;
     const maxStars = Math.max(1, ...v.stars.slice(1));
     const bars = [3, 2, 1]
       .map((n) => {
         const c = v.stars[n];
         const w = Math.max(8, Math.round((c / maxStars) * 100));
-        return `<li><span class="bar-label" aria-hidden="true">${'⭐'.repeat(n)}</span><span class="bar-track"><span class="bar s${n}" style="width:${w}%">${c}</span></span><span class="sr-only">${n} star${n === 1 ? '' : 's'}: ${c} ${c === 1 ? 'daily' : 'dailies'}</span></li>`;
+        const sr = t('stats.barAria', { stars: tn('stars', n), dailies: tn('dailies', c) });
+        return `<li><span class="bar-label" aria-hidden="true">${'⭐'.repeat(n)}</span><span class="bar-track"><span class="bar s${n}" style="width:${w}%" aria-hidden="true">${fmtNum(c)}</span></span><span class="sr-only">${esc(sr)}</span></li>`;
       })
       .join('');
     const times = v.bestTimes.length
-      ? `<ul class="times">${v.bestTimes.map((t) => `<li><span>${t.size}×${t.size}</span><strong>${formatTime(t.ms)}</strong></li>`).join('')}</ul>`
-      : '<p class="empty">Clear a board to set your first time.</p>';
+      ? `<ul class="times">${v.bestTimes.map((b) => `<li><span dir="ltr">${fmtNum(b.size)}×${fmtNum(b.size)}</span><strong>${fmtTime(b.ms)}</strong></li>`).join('')}</ul>`
+      : `<p class="empty">${esc(t('stats.noTimes'))}</p>`;
     const got = Object.keys(s.achievements).length;
     const ach = ACHIEVEMENTS.map((a) => {
       const on = a.id in s.achievements;
-      return `<li class="ach${on ? ' on' : ''}"><span class="ach-icon" aria-hidden="true">${on ? a.icon : '🔒'}</span><strong><span class="sr-only">${on ? 'Unlocked: ' : 'Locked: '}</span>${a.title}</strong><span>${a.hint}</span></li>`;
+      const { title, hint } = achievementText(a.id);
+      return `<li class="ach${on ? ' on' : ''}"><span class="ach-icon" aria-hidden="true">${on ? a.icon : '🔒'}</span><strong><span class="sr-only">${esc(t(on ? 'stats.unlocked' : 'stats.locked'))}</span>${esc(title)}</strong><span>${esc(hint)}</span></li>`;
     }).join('');
 
     $('stats-body').innerHTML = `
       <div class="stat-grid">
-        ${tile(v.played, 'Played')}${tile(v.won, 'Won')}${tile(`${v.winRate}%`, 'Win rate')}
-        ${tile(v.streak, 'Streak')}${tile(v.bestStreak, 'Best streak')}${tile(s.freezes, 'Savers')}
-        ${tile(v.shoos.toLocaleString('en-US'), 'Shoos cleared')}${tile(v.bestCombo > 1 ? `×${v.bestCombo}` : '–', 'Best combo')}${tile(v.dailies, 'Dailies')}
+        ${tile(v.played, t('stats.played'))}${tile(v.won, t('stats.won'))}${tile(fmtPercent(v.winRate / 100), t('stats.winRate'))}
+        ${tile(v.streak, t('stats.streak'))}${tile(v.bestStreak, t('stats.bestStreak'))}${tile(s.freezes, t('stats.savers'))}
+        ${tile(v.shoos, t('stats.shoos'))}${tile(v.bestCombo > 1 ? `×${fmtNum(v.bestCombo)}` : '–', t('stats.bestCombo'))}${tile(v.dailies, t('stats.dailies'))}
       </div>
-      <h2 class="section">Daily stars</h2>
-      ${v.dailies ? `<ol class="bars">${bars}</ol>` : '<p class="empty">Finish a Daily to start your chart.</p>'}
-      <h2 class="section">Best times</h2>
+      <h2 class="section">${esc(t('stats.dailyStars'))}</h2>
+      ${v.dailies ? `<ol class="bars">${bars}</ol>` : `<p class="empty">${esc(t('stats.noDailies'))}</p>`}
+      <h2 class="section">${esc(t('stats.bestTimes'))}</h2>
       ${times}
-      <h2 class="section">Achievements <small>${got} / ${ACHIEVEMENTS.length}</small></h2>
+      <h2 class="section">${esc(t('stats.achievements'))} <small>${esc(t('play.progress', { done: got, total: ACHIEVEMENTS.length }))}</small></h2>
       <ul class="ach-grid">${ach}</ul>`;
   }
 
@@ -194,24 +197,30 @@ export class Retention {
   private renderArchive(): void {
     const today = todayKey();
     const m = buildMonth(this.view.year, this.view.month, today, this.save.daily, this.save.frozenDays);
-    $('month-label').textContent = `${MONTHS[m.month]} ${m.year}`;
+    $('month-label').textContent = fmtDate(m.year, m.month, 1, { month: 'long', year: 'numeric' });
+    $('cal-head').replaceChildren(
+      ...weekdayInitials().map((d) => {
+        const el = document.createElement('span');
+        el.textContent = d;
+        return el;
+      }),
+    );
     ($('btn-month-prev') as HTMLButtonElement).disabled = !m.hasPrev;
     ($('btn-month-next') as HTMLButtonElement).disabled = !m.hasNext;
     const done = m.days.filter((d) => d.status === 'done').length;
     const open = m.days.filter((d) => d.status !== 'future' && d.status !== 'before').length;
-    $('archive-sub').textContent = `${done} of ${open} played`;
+    $('archive-sub').textContent = t('archive.played', { done, open });
 
     const cells: string[] = Array.from({ length: m.lead }, () => '<span class="day blank" aria-hidden="true"></span>');
     for (const d of m.days) {
-      const date = `${MONTHS[m.month].slice(0, 3)} ${d.day}`;
+      const date = fmtDate(m.year, m.month, d.day, { month: 'short', day: 'numeric' });
+      const num = fmtNum(d.day);
       if (d.status === 'before') {
-        cells.push(`<span class="day before" aria-hidden="true">${d.day}</span>`);
+        cells.push(`<span class="day before" aria-hidden="true">${num}</span>`);
         continue;
       }
-      const label =
-        d.status === 'done'
-          ? `Daily #${d.number}, ${date}, ${d.stars} star${d.stars === 1 ? '' : 's'}${d.archive ? ', archive play' : ''}`
-          : `Daily #${d.number}, ${date}, ${STATUS_LABEL[d.status]}`;
+      const status = d.status === 'done' ? tn('stars', d.stars) : t(STATUS_KEY[d.status]);
+      const label = esc(t(d.status === 'done' && d.archive ? 'archive.dayArchive' : 'archive.day', { n: d.number, date, status }));
       const mark =
         d.status === 'done'
           ? `<span class="day-stars">${'★'.repeat(d.stars)}${'☆'.repeat(3 - d.stars)}</span>`
@@ -222,7 +231,7 @@ export class Retention {
               : '';
       const cls = `day ${d.status}${d.archive ? ' arch' : ''}${d.key === today ? ' is-today' : ''}`;
       cells.push(
-        `<button class="${cls}" data-key="${d.key}" aria-label="${label}"${d.status === 'future' ? ' disabled' : ''}><span class="day-num" aria-hidden="true">${d.day}</span><span aria-hidden="true">${mark}</span></button>`,
+        `<button class="${cls}" data-key="${d.key}" aria-label="${label}"${d.status === 'future' ? ' disabled' : ''}><span class="day-num" aria-hidden="true">${num}</span><span aria-hidden="true">${mark}</span></button>`,
       );
     }
     $('cal').innerHTML = cells.join('');
@@ -230,6 +239,6 @@ export class Retention {
 
   /** Short label for an archive daily, e.g. "Daily #12 · archive". */
   static label(key: string, archive: boolean): string {
-    return `Daily #${dailyNumber(key)}${archive ? ' · archive' : ''}`;
+    return t(archive ? 'daily.archive' : 'daily', { n: dailyNumber(key) });
   }
 }

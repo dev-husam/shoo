@@ -120,8 +120,8 @@ export class Renderer {
     this.invalidate();
   }
 
-  /** Floating "×N combo!" label over a cleared piece. */
-  comboPop(id: number, n: number): void {
+  /** Floating "×N combo!" label (already translated) over a cleared piece. */
+  comboPop(id: number, label: string): void {
     const p = this.pieceById(id);
     if (!p) return;
     const [x, y] = this.centreOf(p);
@@ -129,7 +129,7 @@ export class Renderer {
     const half = this.cell * 1.7;
     const size = this.cell * (this.board?.size ?? 0);
     const cx = Math.max(this.ox + half, Math.min(this.ox + size - half, x));
-    this.popups.add(performance.now(), cx, y, `×${n} combo!`);
+    this.popups.add(performance.now(), cx, y, label);
     this.invalidate();
   }
 

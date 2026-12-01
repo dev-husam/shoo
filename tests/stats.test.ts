@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dailyShareText } from '../src/core/share';
-import { ACHIEVEMENTS, newlyUnlocked, type AchievementContext } from '../src/features/achievements/achievements';
+import { ACHIEVEMENTS, achievementText, newlyUnlocked, type AchievementContext } from '../src/features/achievements/achievements';
 import { buildMonth, shiftMonth } from '../src/features/archive/calendar';
 import { normalizeRetention } from '../src/features/stats/migrate';
 import { defaultStats, recordGame, starHistogram, summarize, type GameResult } from '../src/features/stats/stats';
@@ -124,7 +124,12 @@ describe('achievements', () => {
   it('has ~20 unique, fully described entries', () => {
     expect(ACHIEVEMENTS.length).toBeGreaterThanOrEqual(20);
     expect(new Set(ACHIEVEMENTS.map((a) => a.id)).size).toBe(ACHIEVEMENTS.length);
-    for (const a of ACHIEVEMENTS) expect(a.title && a.hint && a.icon).toBeTruthy();
+    for (const a of ACHIEVEMENTS) {
+      const { title, hint } = achievementText(a.id);
+      expect(a.icon).toBeTruthy();
+      expect(title).not.toBe(`ach.${a.id}`); // falls back to the key when missing
+      expect(hint).not.toBe(`ach.${a.id}.hint`);
+    }
     expect(newlyUnlocked(ctx(), {})).toEqual([]);
   });
 

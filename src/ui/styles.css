@@ -98,7 +98,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .streak { text-align: center; min-height: 1.6em; margin-top: 14px; font-weight: 700; color: var(--ink-soft); }
 
 /* Play */
-#play { padding-left: 12px; padding-right: 12px; }
+#play { padding-inline: 12px; }
 .hud { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .hud-title { display: flex; flex-direction: column; align-items: center; }
 .hud-title strong { font-size: 1.25rem; font-weight: 900; }
@@ -114,7 +114,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 /* Reserved space so the board never jumps when the tip hides. */
 .coach.gone { visibility: hidden; }
 .coach {
-  text-align: center; font-weight: 700; color: var(--ink-soft); margin-top: 10px; line-height: 1.4;
+  text-align: center; font-weight: 700; color: var(--ink-soft); margin-top: 10px; line-height: 1.4; white-space: pre-line;
 }
 
 /* Result modal */
@@ -142,7 +142,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 }
 
 /* Progression: coins, collection, chapter celebration */
-.home-top .coin-pill { margin-right: auto; }
+.home-top .coin-pill { margin-inline-end: auto; }
 .coin-pill {
   display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 16px;
   background: var(--surface); box-shadow: inset 0 0 0 2px var(--well);
@@ -228,17 +228,17 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .empty { color: var(--ink-soft); font-weight: 600; }
 .bars { list-style: none; display: grid; gap: 8px; }
 .bars li { display: grid; grid-template-columns: 3.6em 1fr; align-items: center; gap: 8px; }
-.bar-label { font-size: 0.8rem; text-align: right; letter-spacing: -2px; }
+.bar-label { font-size: 0.8rem; text-align: end; letter-spacing: -2px; }
 .bar-track { display: block; }
 .bar {
-  display: block; min-width: 2em; padding: 4px 8px; border-radius: 8px; text-align: right;
+  display: block; min-width: 2em; padding: 4px 8px; border-radius: 8px; text-align: end;
   font-weight: 900; font-size: 0.9rem; color: #fff; background: var(--ink-soft);
   transition: width 0.4s ease-out;
 }
 .bar.s3 { background: var(--coral); }
 .bar.s2 { background: var(--mango); color: #1e1b3a; }
 .times { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
-.times li { display: flex; justify-content: space-between; padding: 8px 12px; border-radius: 14px; background: var(--surface); box-shadow: inset 0 0 0 2px var(--well); font-weight: 700; }
+.times li { display: flex; justify-content: space-between; gap: 8px; padding: 8px 12px; border-radius: 14px; background: var(--surface); box-shadow: inset 0 0 0 2px var(--well); font-weight: 700; }
 .times strong { font-variant-numeric: tabular-nums; }
 .ach-grid { list-style: none; display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
 .ach {
@@ -254,7 +254,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .ach-toast {
   position: fixed; left: 50%; top: calc(var(--safe-t) + 12px); z-index: 20;
   display: flex; align-items: center; gap: 10px; width: max-content; max-width: min(92vw, 380px);
-  padding: 10px 16px 10px 12px; border-radius: 18px;
+  padding-block: 10px; padding-inline: 12px 16px; border-radius: 18px;
   background: var(--ink); color: var(--bg); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
   transform: translate(-50%, -150%); opacity: 0; pointer-events: none;
   transition: transform 0.3s cubic-bezier(0.2, 1.4, 0.4, 1), opacity 0.2s;
@@ -274,7 +274,7 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
 
 /* Undo pill in the status row */
 .pill-btn {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px 0 10px;
+  display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding-block: 0; padding-inline: 10px 14px;
   border-radius: 999px; background: var(--surface); box-shadow: inset 0 0 0 2px var(--well);
   font-weight: 800; font-size: 0.9rem;
 }
@@ -296,17 +296,18 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
 .settings-list { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 4px 12px; -webkit-overflow-scrolling: touch; }
 .set-group { font-size: 0.8rem; font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-soft); margin: 18px 6px 8px; }
 .set-row { background: var(--surface); border-radius: 18px; box-shadow: inset 0 0 0 2px var(--well); padding: 6px 14px; margin-bottom: 10px; border: 0; }
-.switch { display: flex; width: 100%; align-items: center; justify-content: space-between; min-height: 48px; font-weight: 800; font-size: 1.05rem; text-align: left; }
+.switch { display: flex; width: 100%; align-items: center; justify-content: space-between; min-height: 48px; font-weight: 800; font-size: 1.05rem; text-align: start; }
 .switch i { flex: none; position: relative; width: 50px; height: 30px; border-radius: 999px; background: var(--well); transition: background 0.15s; }
-.switch i::after { content: ''; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 2px 0 rgba(30, 27, 58, 0.18); transition: transform 0.15s; }
+.switch i::after { content: ''; position: absolute; top: 3px; inset-inline-start: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 2px 0 rgba(30, 27, 58, 0.18); transition: transform 0.15s; }
 .switch[aria-checked='true'] i { background: var(--mint); }
 .switch[aria-checked='true'] i::after { transform: translateX(20px); }
+[dir='rtl'] .switch[aria-checked='true'] i::after { transform: translateX(-20px); }
 .set-row input[type='range'] { width: 100%; margin: 4px 0 10px; accent-color: var(--coral); height: 28px; }
 .set-row input[type='range']:disabled { opacity: 0.35; }
 .set-note { color: var(--ink-soft); font-weight: 600; font-size: 0.85rem; padding: 0 0 8px; }
 .set-note:empty { display: none; }
 .segmented { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 14px 14px; }
-.segmented legend { float: left; width: 100%; font-weight: 800; font-size: 1.05rem; padding: 6px 0 4px; }
+.segmented legend { float: inline-start; width: 100%; font-weight: 800; font-size: 1.05rem; padding: 6px 0 4px; }
 .segmented label { position: relative; flex: 1; text-align: center; }
 .segmented input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
 .segmented span { display: block; padding: 8px 12px; border-radius: 12px; font-weight: 800; font-size: 0.9rem; background: var(--bg); box-shadow: inset 0 0 0 2px var(--well); }
@@ -339,3 +340,23 @@ html.large-ui .icon-btn svg { width: 28px; height: 28px; }
 html.large-ui .hud-spacer { width: 56px; height: 56px; }
 html.large-ui .pill-btn { min-height: 44px; font-size: 1rem; }
 html.large-ui .switch { min-height: 56px; }
+
+/* ---------- Localization & right-to-left ---------- */
+/* Arabic: the rounded Latin faces have no Arabic glyphs, so name Arabic-capable system faces
+   (Apple's rounded/regular SF Arabic, Geeza, Noto on Android/ChromeOS, Segoe/Tahoma on Windows)
+   before the generic system-ui fallback. Latin digits and "Shoo!" still use the rounded face. */
+html:lang(ar) {
+  --font: ui-rounded, 'SF Pro Rounded', 'SF Arabic Rounded', 'SF Arabic', 'Geeza Pro', 'Noto Sans Arabic', 'Noto Naskh Arabic', 'Segoe UI', Tahoma, system-ui, -apple-system, Roboto, sans-serif;
+}
+/* Letter-spacing breaks Arabic joining. */
+html:lang(ar) .btn, html:lang(ar) .set-group, html:lang(ar) .ach-toast strong { letter-spacing: 0; }
+/* Mirror direction-bearing chrome icons (back, month paging, undo). The board is never mirrored. */
+[dir='rtl'] svg.flip { transform: scaleX(-1); }
+/* Language picker */
+.select-row { padding: 8px 14px; }
+.select-row select {
+  width: 100%; min-height: 44px; padding-inline: 12px 36px; border: 0; border-radius: 12px;
+  font: inherit; font-weight: 800; font-size: 1.05rem; color: var(--ink);
+  background: var(--bg) no-repeat; box-shadow: inset 0 0 0 2px var(--well);
+}
+html.hc .select-row select { box-shadow: inset 0 0 0 2px var(--ink); }
