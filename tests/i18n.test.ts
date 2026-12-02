@@ -1,13 +1,14 @@
 import { readFileSync } from 'node:fs';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { dailyShareText } from '../src/core/share';
 import { ACHIEVEMENTS, achievementText } from '../src/features/achievements/achievements';
 import { prefsOf, resetProgress } from '../src/features/settings/prefs';
 import { CHAPTER_NAMES, catalog } from '../src/features/progression/economy';
 import {
-  CATALOGS,
   LOCALES,
   detectLocale,
+  getCatalog,
+  loadLocale,
   fmtTime,
   htmlAttrs,
   isRtl,
@@ -16,6 +17,7 @@ import {
   t,
   tKey,
   tn,
+  type Catalog,
   type Locale,
   type Plural,
 } from '../src/i18n';
@@ -27,6 +29,13 @@ const TAG: Record<Locale, string> = { en: 'en', ar: 'ar', es: 'es', fr: 'fr', 'p
 const placeholders = (s: string): string[] => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 const forms = (v: string | Plural): string[] => (typeof v === 'string' ? [v] : Object.values(v));
 
+const CATALOGS = {} as Record<Locale, Catalog>;
+beforeAll(async () => {
+  for (const l of LOCALES) {
+    expect(await loadLocale(l), l).toBe(true);
+    CATALOGS[l] = getCatalog(l)!;
+  }
+});
 afterEach(() => setLocale('en'));
 
 describe('catalogues', () => {
@@ -137,6 +146,12 @@ describe('locale selection + direction', () => {
     expect(resolveLocale('system', ['ar'])).toBe('ar');
     expect(resolveLocale('klingon', ['es'])).toBe('es');
     expect(resolveLocale(undefined, ['en-GB'])).toBe('en');
+  });
+
+  it('a lazily loaded catalogue is used after setLocale', async () => {
+    expect(await loadLocale('fr')).toBe(true);
+    setLocale('fr');
+    expect(t('nav.settings')).toBe(CATALOGS.fr['nav.settings']);
   });
 
   it('Arabic is right-to-left, the rest left-to-right', () => {

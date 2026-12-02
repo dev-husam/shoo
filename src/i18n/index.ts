@@ -4,12 +4,11 @@
  *
  * The module starts in English and only changes when setLocale() is called (main.ts
  * does that from the save + navigator.languages), so tests are locale-independent.
+ *
+ * Only English is bundled; every other catalogue is its own chunk, fetched by
+ * loadLocale() before setLocale() switches to it.
  */
 import { en } from './locales/en';
-import { ar } from './locales/ar';
-import { es } from './locales/es';
-import { fr } from './locales/fr';
-import { ptBR } from './locales/pt-BR';
 
 export type Locale = 'en' | 'ar' | 'es' | 'fr' | 'pt-BR';
 /** Saved language choice: a locale, or 'system' to follow the device. */
@@ -37,7 +36,40 @@ export const LOCALE_NAMES: Record<Locale, string> = {
   'pt-BR': 'Português (Brasil)',
 };
 
-export const CATALOGS: Record<Locale, Catalog> = { en, ar, es, fr, 'pt-BR': ptBR };
+/** Lazy chunks for the non-English catalogues. */
+const LOADERS: Record<Exclude<Locale, 'en'>, () => Promise<Catalog>> = {
+  ar: () => import('./locales/ar').then((m) => m.ar),
+  es: () => import('./locales/es').then((m) => m.es),
+  fr: () => import('./locales/fr').then((m) => m.fr),
+  'pt-BR': () => import('./locales/pt-BR').then((m) => m.ptBR),
+};
+const loaded: Partial<Record<Locale, Catalog>> = { en };
+const pending = new Map<Locale, Promise<boolean>>();
+
+/** A catalogue if it has been loaded (English always is). */
+export function getCatalog(l: Locale): Catalog | undefined {
+  return loaded[l];
+}
+
+/**
+ * Fetch a locale's catalogue once. Resolves true when it is ready, false if the
+ * chunk failed to load (e.g. offline on the web); never rejects.
+ */
+export function loadLocale(l: Locale): Promise<boolean> {
+  if (loaded[l]) return Promise.resolve(true);
+  let p = pending.get(l);
+  if (!p) {
+    p = LOADERS[l as Exclude<Locale, 'en'>]()
+      .then((c) => {
+        loaded[l] = c;
+        return true;
+      })
+      .catch(() => false)
+      .finally(() => pending.delete(l));
+    pending.set(l, p);
+  }
+  return p;
+}
 
 /**
  * BCP 47 tag handed to Intl. Arabic is pinned to Western digits (-u-nu-latn) so every
@@ -63,9 +95,14 @@ export function getLocale(): Locale {
   return current;
 }
 
+/**
+ * Switch locale synchronously. Call loadLocale(l) first: an unloaded catalogue
+ * keeps English text (and English Intl formats, so the UI never mixes the two).
+ */
 export function setLocale(l: Locale): void {
+  if (!loaded[l]) l = 'en';
   current = l;
-  cat = CATALOGS[l];
+  cat = loaded[l]!;
   rebuild();
 }
 

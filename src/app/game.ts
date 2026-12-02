@@ -10,7 +10,7 @@ import { prefsOf, wantsReducedMotion, type Prefs } from '../features/settings/pr
 import { SettingsScreen } from '../features/settings/settings';
 import { bindTaps } from '../input/pointer';
 import { pickCoachTip } from './coach';
-import { fmtNum, fmtTime, resolveLocale, setLocale, t, tn } from '../i18n';
+import { fmtNum, fmtTime, loadLocale, resolveLocale, setLocale, t, tn } from '../i18n';
 import { applyLocale } from '../i18n/dom';
 import type { Board } from '../core/types';
 import { haptic, shareText } from '../platform/feedback';
@@ -155,7 +155,7 @@ export class Game {
   private onPrefChanged(key: keyof Prefs, p: Prefs): void {
     persist(this.save);
     this.applyPrefs();
-    if (key === 'lang') this.relocalize();
+    if (key === 'lang') void this.relocalize();
     if (key === 'music') {
       if (p.music) startMusic();
       else stopMusic();
@@ -178,8 +178,13 @@ export class Game {
   }
 
   /** Language changed in Settings: re-translate the markup and everything rendered from code. */
-  private relocalize(): void {
-    setLocale(resolveLocale(this.save.lang, navigator.languages ?? [navigator.language]));
+  private async relocalize(): Promise<void> {
+    const pick = (): ReturnType<typeof resolveLocale> =>
+      resolveLocale(this.save.lang, navigator.languages ?? [navigator.language]);
+    const l = pick();
+    await loadLocale(l);
+    if (pick() !== l) return; // changed again while loading; the newer call applies it
+    setLocale(l);
     applyLocale();
     this.settings.render();
     this.collection.relabel();
