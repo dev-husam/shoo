@@ -29,6 +29,7 @@ export const ptBR: Catalog = {
 
   'play.label': 'Partida',
   'play.hint': 'Ver uma dica',
+  'play.hintShort': 'Dica',
   'play.hearts': 'Corações',
   'play.undo': 'Desfazer',
   'play.undoAria': 'Desfazer a última jogada (uma por nível)',

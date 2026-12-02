@@ -49,6 +49,7 @@ export const ar: Catalog = {
 
   'play.label': 'اللعبة',
   'play.hint': 'اعرض تلميحًا',
+  'play.hintShort': 'تلميح',
   'play.hearts': 'القلوب',
   'play.undo': 'تراجع',
   'play.undoAria': 'تراجع عن آخر حركة (مرة واحدة في كل مستوى)',
