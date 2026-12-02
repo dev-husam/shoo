@@ -33,7 +33,10 @@ interface Fx {
   returnAt?: number;
 }
 
-const EXIT_MS = 380;
+const EXIT_MS = 420;
+/** Share of the exit spent on the wind-up (a small pull back before the zip). */
+const WINDUP = 0.18;
+const RIPPLE_MS = 340;
 const BUMP_MS = 300;
 const SHAKE_MS = 260;
 const SPAWN_MS = 420;
@@ -82,6 +85,8 @@ export class Renderer {
   private patterns: CanvasPattern[] = [];
   private boardShakeAt = -Infinity;
   private focus: [number, number] | null = null;
+  /** Touch ripples (canvas-space point + start time): every tap answers, even on an empty cell. */
+  private ripples: { x: number; y: number; at: number }[] = [];
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -133,6 +138,15 @@ export class Renderer {
     this.invalidate();
   }
 
+  /** Expanding ring under the finger (client coordinates). */
+  ripple(clientX: number, clientY: number): void {
+    if (this.opts.reduceMotion) return;
+    const rect = this.canvas.getBoundingClientRect();
+    if (this.ripples.length > 4) this.ripples.shift();
+    this.ripples.push({ x: clientX - rect.left, y: clientY - rect.top, at: performance.now() });
+    this.invalidate();
+  }
+
   /** Win confetti fountain from the board. */
   celebrate(): void {
     if (this.opts.reduceMotion || !this.board) return;
@@ -180,6 +194,7 @@ export class Renderer {
     this.shut = new Set(board.pieces.filter((p) => p.kind === 'lock').map((p) => p.id));
     this.particles.clear();
     this.popups.clear();
+    this.ripples = [];
     this.focus = null;
     const now = performance.now();
     // Staggered pop-in, centre outwards.
@@ -315,6 +330,15 @@ export class Renderer {
     ctx.fillStyle = theme.well;
     roundRect(ctx, this.ox, this.oy, size, size, cell * 0.28);
     ctx.fill();
+    // Soft inset shadow along the top edge so the well reads as a tray the shoos sit in.
+    ctx.save();
+    ctx.clip();
+    const inset = ctx.createLinearGradient(0, this.oy, 0, this.oy + cell * 0.4);
+    inset.addColorStop(0, theme.shadow);
+    inset.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = inset;
+    ctx.fillRect(this.ox, this.oy, size, cell * 0.4);
+    ctx.restore();
     // Grid dots.
     ctx.fillStyle = theme.grid;
     for (let r = 0; r < n; r++)
@@ -332,6 +356,7 @@ export class Renderer {
       let scale = 1;
       let alpha = 1;
       let hintGlow = 0;
+      let stretch = 0;
 
       if (f?.spawnAt !== undefined) {
         const t = clamp01((now - f.spawnAt) / SPAWN_MS);
@@ -350,10 +375,21 @@ export class Renderer {
       }
       if (f?.exitAt !== undefined) {
         const t = clamp01((now - f.exitAt) / EXIT_MS);
-        const dist = easeInCubic(t) * (n + p.len + 1) * cell;
+        // Wind-up: a quick squash and pull back, then an accelerating zip that stretches along the path.
+        const a = this.opts.reduceMotion ? 0 : WINDUP;
+        let dist: number;
+        if (t < a) {
+          const k = Math.sin((t / a) * Math.PI);
+          dist = -k * cell * 0.12;
+          stretch = -k * 0.1;
+        } else {
+          const u = (t - a) / (1 - a);
+          dist = easeInCubic(u) * (n + p.len + 1) * cell;
+          if (a) stretch = Math.min(0.24, u * 0.6);
+        }
         dx += DC[p.dir] * dist;
         dy += DR[p.dir] * dist;
-        alpha = 1 - t * 0.6;
+        alpha = t < 0.7 ? 1 : 1 - ((t - 0.7) / 0.3) * 0.7;
         if (t < 1) animating = true;
         else {
           this.gone.add(p.id);
@@ -402,7 +438,7 @@ export class Renderer {
         }
       }
 
-      this.drawPiece(p, dx, dy, scale, alpha, hintGlow, open);
+      this.drawPiece(p, dx, dy, scale, alpha, hintGlow, open, stretch);
     }
 
     if (this.focus) {
@@ -414,6 +450,20 @@ export class Renderer {
       ctx.stroke();
       ctx.setLineDash(NO_DASH);
     }
+    if (this.ripples.length) {
+      this.ripples = this.ripples.filter((rp) => now - rp.at < RIPPLE_MS);
+      ctx.strokeStyle = theme.ink;
+      ctx.lineWidth = Math.max(1.5, cell * 0.045);
+      for (const rp of this.ripples) {
+        const t = clamp01((now - rp.at) / RIPPLE_MS);
+        ctx.globalAlpha = 0.28 * (1 - t);
+        ctx.beginPath();
+        ctx.arc(rp.x, rp.y, cell * (0.18 + 0.32 * easeOutCubic(t)), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      if (this.ripples.length) animating = true;
+    }
     if (this.particles.draw(ctx, now, theme.pieces)) animating = true;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -421,7 +471,7 @@ export class Renderer {
     return animating;
   }
 
-  private drawPiece(p: Piece, dx: number, dy: number, scale: number, alpha: number, glow: number, open = 0): void {
+  private drawPiece(p: Piece, dx: number, dy: number, scale: number, alpha: number, glow: number, open = 0, stretch = 0): void {
     if (scale <= 0.01) return;
     if (p.kind === 'stone') return this.drawStonePiece(p, dx, dy, scale);
     const { ctx, cell, theme } = this;
@@ -443,7 +493,11 @@ export class Renderer {
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.translate(cx, cy);
-    ctx.scale(scale, scale);
+    // Squash & stretch along the travel axis (volume roughly kept by thinning the other axis).
+    const along = 1 + stretch;
+    const across = 1 - stretch * 0.5;
+    const horiz = DC[p.dir] !== 0;
+    ctx.scale(scale * (horiz ? along : across), scale * (horiz ? across : along));
     ctx.translate(-cx, -cy);
 
     const rad = Math.min(w, h) * 0.42;
@@ -456,7 +510,10 @@ export class Renderer {
       ctx.stroke();
       ctx.globalAlpha = alpha;
     }
-    // Drop shade then body.
+    // Soft contact shadow, then the brand's chunky shade, then the body.
+    ctx.fillStyle = theme.shadow;
+    roundRect(ctx, x + cell * 0.02, y + cell * 0.1, w - cell * 0.04, h, rad);
+    ctx.fill();
     ctx.fillStyle = theme.shade[p.color];
     roundRect(ctx, x, y + cell * 0.05, w, h, rad);
     ctx.fill();
@@ -485,6 +542,12 @@ export class Renderer {
       ctx.lineWidth = Math.max(2, cell * 0.05);
       roundRect(ctx, x, y, w, h, rad); // skins may have replaced the current path
       ctx.stroke();
+    } else {
+      // Glossy top highlight (after skin + pattern so it never changes their clip path).
+      const m = Math.min(w, h);
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      roundRect(ctx, x + m * 0.24, y + m * 0.1, w - m * 0.48, m * 0.11, m * 0.055);
+      ctx.fill();
     }
     const asleep = this.asleep.has(p.id);
     this.drawKindGlyphs(p, x, y, w, dx, dy, alpha, asleep, open);

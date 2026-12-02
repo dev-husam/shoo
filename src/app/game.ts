@@ -25,6 +25,10 @@ import { chapterOf } from '../features/progression/economy';
 import { todayKey } from '../features/clock';
 import { Retention } from '../features/retention';
 import { normalizeRetention } from '../features/stats/migrate';
+
+const HEART_PATH = '<path d="M12 20.5s-7.6-4.7-9.5-9.4C1.2 7.6 3.4 4 7 4c2.1 0 3.6 1.1 5 3 1.4-1.9 2.9-3 5-3 3.6 0 5.8 3.6 4.5 7.1-1.9 4.7-9.5 9.4-9.5 9.4z"/>';
+const HEART = `<svg viewBox="0 0 24 24" aria-hidden="true">${HEART_PATH}</svg>`;
+const HEART_LOST = `<svg class="lost" viewBox="0 0 24 24" aria-hidden="true">${HEART_PATH}</svg>`;
 import type { Outcome } from '../features/stats/stats';
 
 const REDUCE_MQ = matchMedia('(prefers-reduced-motion: reduce)');
@@ -78,6 +82,8 @@ export class Game {
       if (e.key === 'Escape' && $('settings').classList.contains('active')) this.goHome();
     });
     document.addEventListener('pointerdown', () => (this.viaKeys = false));
+    // iOS WebKit only applies :active press styles once a touch listener exists.
+    document.addEventListener('touchstart', () => {}, { passive: true });
     // Music may only start from a user gesture.
     document.addEventListener('pointerdown', () => prefsOf(this.save).music && startMusic(), { once: true });
 
@@ -128,6 +134,7 @@ export class Game {
     const done = s.daily[this.dateKey];
     $('daily-label').textContent = t('daily', { n });
     $('daily-sub').textContent = done ? t('home.dailyDone', { time: fmtTime(done.ms) }) : t('home.dailyNew');
+    $('btn-daily').classList.toggle('fresh', !done);
     $('streak').textContent = this.meta.streakLine();
     renderHomeProgress(s);
   }
@@ -225,7 +232,9 @@ export class Game {
 
   private onBoardTap(x: number, y: number): void {
     const cell = this.renderer.cellAt(x, y);
-    if (cell) this.tapCell(cell[0], cell[1]);
+    if (!cell) return;
+    this.renderer.ripple(x, y);
+    this.tapCell(cell[0], cell[1]);
   }
 
   private tapCell(r: number, c: number): void {
@@ -344,7 +353,7 @@ export class Game {
     $('btn-undo').classList.toggle('spent', s.undoUsed);
     const hearts = $('hearts');
     if (s.usesHearts) {
-      hearts.innerHTML = Array.from({ length: MAX_HEARTS }, (_, i) => `<span class="${i < s.hearts ? '' : 'lost'}">❤️</span>`).join('');
+      hearts.innerHTML = Array.from({ length: MAX_HEARTS }, (_, i) => (i < s.hearts ? HEART : HEART_LOST)).join('');
       hearts.setAttribute('aria-label', tn('play.heartsAria', s.hearts, { max: MAX_HEARTS }));
     } else {
       hearts.textContent = s.bumps ? `💥 ${fmtNum(s.bumps)}` : '';
@@ -491,6 +500,7 @@ export class Game {
     switch (kind) {
       case 'click':
         sfxClick();
+        if (haptics) haptic.tap();
         break;
       case 'shoo':
         sfxShoo(combo);

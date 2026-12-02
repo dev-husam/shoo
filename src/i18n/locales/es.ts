@@ -29,6 +29,7 @@ export const es: Catalog = {
 
   'play.label': 'Partida',
   'play.hint': 'Ver una pista',
+  'play.hintShort': 'Pista',
   'play.hearts': 'Corazones',
   'play.undo': 'Deshacer',
   'play.undoAria': 'Deshacer la última jugada (una por nivel)',

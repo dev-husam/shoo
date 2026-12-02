@@ -29,6 +29,7 @@ export const fr: Catalog = {
 
   'play.label': 'Partie',
   'play.hint': 'Voir un indice',
+  'play.hintShort': 'Indice',
   'play.hearts': 'Cœurs',
   'play.undo': 'Annuler',
   'play.undoAria': 'Annuler le dernier coup (un par niveau)',

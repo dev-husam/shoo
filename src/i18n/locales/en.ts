@@ -39,6 +39,7 @@ export const en = {
   // ---------- Play ----------
   'play.label': 'Game',
   'play.hint': 'Show a hint',
+  'play.hintShort': 'Hint',
   'play.hearts': 'Hearts',
   'play.undo': 'Undo',
   'play.undoAria': 'Undo last move (one per level)',

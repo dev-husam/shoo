@@ -7,6 +7,8 @@ export interface Theme {
   eye: string;
   danger: string;
   hint: string;
+  /** Soft contact shadow under pieces (night-tinted; never ink, which is cream in dark mode). */
+  shadow: string;
   pieces: readonly string[];
   shade: readonly string[];
 }
@@ -22,6 +24,7 @@ export const LIGHT: Theme = {
   eye: '#1E1B3A',
   danger: '#E5383B',
   hint: '#1E1B3A',
+  shadow: 'rgba(30, 27, 58, 0.14)',
   pieces: PIECES,
   shade: SHADE,
 };
@@ -34,6 +37,7 @@ export const DARK: Theme = {
   eye: '#15132B',
   danger: '#FF5A5F',
   hint: '#FFF6E9',
+  shadow: 'rgba(5, 4, 15, 0.38)',
   pieces: PIECES,
   shade: SHADE,
 };

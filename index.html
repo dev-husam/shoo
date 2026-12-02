@@ -30,22 +30,26 @@
           <div class="mascot" aria-hidden="true"></div>
           <h1 class="wordmark" dir="ltr">Shoo<span>!</span></h1>
           <p class="tagline" data-i18n="home.tagline"></p>
+          <p class="streak" id="streak" aria-live="polite"></p>
         </div>
         <div class="home-actions">
-          <button class="btn primary" id="btn-play">
+          <div class="home-row">
+            <button class="card-btn daily" id="btn-daily">
+              <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3" /><path d="M4 10h16M9 3v4M15 3v4" /></svg></span>
+              <span class="btn-label" id="daily-label"></span>
+              <span class="btn-sub" id="daily-sub"></span>
+            </button>
+            <button class="card-btn" id="btn-collection">
+              <span class="card-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5l-5.3 2.9 1.2-6L3.4 9.3l6-.7z" /></svg></span>
+              <span class="btn-label" data-i18n="home.collection"></span>
+              <span class="btn-sub" id="collection-sub" data-i18n="home.collectionSub"></span>
+            </button>
+          </div>
+          <button class="btn primary hero" id="btn-play">
             <span class="btn-label" data-i18n="home.play"></span>
             <span class="btn-sub" id="play-sub"></span>
           </button>
-          <button class="btn secondary" id="btn-daily">
-            <span class="btn-label" id="daily-label"></span>
-            <span class="btn-sub" id="daily-sub"></span>
-          </button>
-          <button class="btn secondary compact" id="btn-collection">
-            <span class="btn-label" data-i18n="home.collection"></span>
-            <span class="btn-sub" id="collection-sub" data-i18n="home.collectionSub"></span>
-          </button>
         </div>
-        <p class="streak" id="streak" aria-live="polite"></p>
       </section>
 
       <!-- PLAY -->
@@ -58,20 +62,23 @@
             <strong id="hud-title"></strong>
             <span id="hud-sub"></span>
           </div>
-          <button class="icon-btn" id="btn-hint" data-i18n-label="play.hint">
-            <svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" /></svg>
-          </button>
+          <div id="timer" class="chip timer">0:00</div>
         </header>
         <div class="status">
-          <div id="hearts" class="hearts" data-i18n-label="play.hearts"></div>
-          <button class="pill-btn" id="btn-undo" data-i18n-label="play.undoAria" disabled>
-            <svg class="flip" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5" /><path d="M4 9h10a6 6 0 0 1 0 12h-3" /></svg>
-            <span data-i18n="play.undo"></span>
-          </button>
-          <div id="timer" class="timer">0:00</div>
+          <div id="hearts" class="hearts chip" data-i18n-label="play.hearts"></div>
         </div>
         <div class="board-wrap"><canvas id="board" tabindex="0" role="application" data-i18n-role="play.boardRole" data-i18n-label="play.boardAria"></canvas></div>
         <p class="coach gone" id="coach" data-i18n="coach.basics"></p>
+        <div class="toolbar">
+          <button class="tool" id="btn-undo" data-i18n-label="play.undoAria" disabled>
+            <svg class="flip" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5" /><path d="M4 9h10a6 6 0 0 1 0 12h-3" /></svg>
+            <span data-i18n="play.undo"></span>
+          </button>
+          <button class="tool" id="btn-hint" data-i18n-label="play.hint">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" /></svg>
+            <span data-i18n="play.hintShort"></span>
+          </button>
+        </div>
       </section>
 
       <!-- COLLECTION -->
@@ -147,58 +154,68 @@
         </header>
         <div class="settings-list">
           <h2 class="set-group" id="lang-title" data-i18n="set.language"></h2>
-          <div class="set-row select-row">
-            <select id="set-lang" aria-labelledby="lang-title"></select>
+          <div class="set-card">
+            <div class="set-row select-row">
+              <select id="set-lang" aria-labelledby="lang-title"></select>
+            </div>
           </div>
 
           <h2 class="set-group" data-i18n="set.sound"></h2>
-          <div class="set-row">
-            <button class="switch" role="switch" data-pref="sound" id="set-sound" aria-checked="true"><span data-i18n="set.sfx"></span><i aria-hidden="true"></i></button>
-            <input type="range" min="0" max="100" step="5" data-vol="sfxVol" data-i18n-label="set.sfxVol" />
-          </div>
-          <div class="set-row">
-            <button class="switch" role="switch" data-pref="music" aria-checked="false"><span data-i18n="set.music"></span><i aria-hidden="true"></i></button>
-            <input type="range" min="0" max="100" step="5" data-vol="musicVol" data-i18n-label="set.musicVol" />
-          </div>
-          <div class="set-row">
-            <button class="switch" role="switch" data-pref="haptics" aria-checked="true"><span data-i18n="set.vibration"></span><i aria-hidden="true"></i></button>
+          <div class="set-card">
+            <div class="set-row">
+              <button class="switch" role="switch" data-pref="sound" id="set-sound" aria-checked="true"><span data-i18n="set.sfx"></span><i aria-hidden="true"></i></button>
+              <input type="range" min="0" max="100" step="5" data-vol="sfxVol" data-i18n-label="set.sfxVol" />
+            </div>
+            <div class="set-row">
+              <button class="switch" role="switch" data-pref="music" aria-checked="false"><span data-i18n="set.music"></span><i aria-hidden="true"></i></button>
+              <input type="range" min="0" max="100" step="5" data-vol="musicVol" data-i18n-label="set.musicVol" />
+            </div>
+            <div class="set-row">
+              <button class="switch" role="switch" data-pref="haptics" aria-checked="true"><span data-i18n="set.vibration"></span><i aria-hidden="true"></i></button>
+            </div>
           </div>
 
           <h2 class="set-group" data-i18n="set.a11y"></h2>
-          <div class="set-row">
-            <button class="switch" role="switch" data-pref="colorBlind" aria-checked="false" aria-describedby="cb-note"><span data-i18n="set.colorBlind"></span><i aria-hidden="true"></i></button>
-            <p class="set-note" id="cb-note" data-i18n="set.colorBlindNote"></p>
+          <div class="set-card">
+            <div class="set-row">
+              <button class="switch" role="switch" data-pref="colorBlind" aria-checked="false" aria-describedby="cb-note"><span data-i18n="set.colorBlind"></span><i aria-hidden="true"></i></button>
+              <p class="set-note" id="cb-note" data-i18n="set.colorBlindNote"></p>
+            </div>
+            <div class="set-row">
+              <button class="switch" role="switch" data-pref="highContrast" aria-checked="false"><span data-i18n="set.highContrast"></span><i aria-hidden="true"></i></button>
+            </div>
+            <div class="set-row">
+              <button class="switch" role="switch" data-pref="largeUi" aria-checked="false"><span data-i18n="set.largeUi"></span><i aria-hidden="true"></i></button>
+            </div>
+            <fieldset class="set-row segmented">
+              <legend data-i18n="set.reduceMotion"></legend>
+              <label><input type="radio" name="motion" value="system" /><span data-i18n="set.motionSystem"></span></label>
+              <label><input type="radio" name="motion" value="on" /><span data-i18n="set.motionOn"></span></label>
+              <label><input type="radio" name="motion" value="off" /><span data-i18n="set.motionOff"></span></label>
+            </fieldset>
           </div>
-          <div class="set-row">
-            <button class="switch" role="switch" data-pref="highContrast" aria-checked="false"><span data-i18n="set.highContrast"></span><i aria-hidden="true"></i></button>
-          </div>
-          <div class="set-row">
-            <button class="switch" role="switch" data-pref="largeUi" aria-checked="false"><span data-i18n="set.largeUi"></span><i aria-hidden="true"></i></button>
-          </div>
-          <fieldset class="set-row segmented">
-            <legend data-i18n="set.reduceMotion"></legend>
-            <label><input type="radio" name="motion" value="system" /><span data-i18n="set.motionSystem"></span></label>
-            <label><input type="radio" name="motion" value="on" /><span data-i18n="set.motionOn"></span></label>
-            <label><input type="radio" name="motion" value="off" /><span data-i18n="set.motionOff"></span></label>
-          </fieldset>
 
           <h2 class="set-group" data-i18n="set.progress"></h2>
-          <div class="set-row">
-            <button class="btn ghost danger" id="btn-reset" data-i18n="set.reset"></button>
-            <div class="reset-confirm" id="reset-confirm" role="alertdialog" aria-labelledby="reset-q" hidden>
-              <p id="reset-q" data-i18n="set.resetQ"></p>
-              <div class="reset-actions">
-                <button class="btn secondary" id="btn-reset-no" data-i18n="set.keep"></button>
-                <button class="btn primary" id="btn-reset-yes" data-i18n="set.resetYes"></button>
+          <div class="set-card">
+            <div class="set-row">
+              <button class="btn ghost danger" id="btn-reset" data-i18n="set.reset"></button>
+              <div class="reset-confirm" id="reset-confirm" role="alertdialog" aria-labelledby="reset-q" hidden>
+                <p id="reset-q" data-i18n="set.resetQ"></p>
+                <div class="reset-actions">
+                  <button class="btn secondary" id="btn-reset-no" data-i18n="set.keep"></button>
+                  <button class="btn primary" id="btn-reset-yes" data-i18n="set.resetYes"></button>
+                </div>
               </div>
+              <p class="set-note" id="reset-done" aria-live="polite"></p>
             </div>
-            <p class="set-note" id="reset-done" aria-live="polite"></p>
           </div>
 
           <h2 class="set-group" data-i18n="set.about"></h2>
-          <div class="set-row about">
-            <a id="privacy-link" href="https://dev-husam.github.io/shoo/privacy.html" target="_blank" rel="noopener" data-i18n="set.privacy"></a>
-            <span id="app-version"></span>
+          <div class="set-card">
+            <div class="set-row about">
+              <a id="privacy-link" href="https://dev-husam.github.io/shoo/privacy.html" target="_blank" rel="noopener" data-i18n="set.privacy"></a>
+              <span id="app-version"></span>
+            </div>
           </div>
         </div>
       </section>
@@ -212,10 +229,12 @@
           <p class="coins-won" id="result-coins" hidden></p>
           <div class="confetti" id="confetti" aria-hidden="true" hidden></div>
           <div class="card-actions">
+            <div class="card-more">
+              <button class="btn secondary" id="btn-share" data-i18n="result.share" hidden></button>
+              <button class="btn secondary" id="btn-to-archive" data-i18n="nav.archive" hidden></button>
+              <button class="btn secondary" id="btn-home" data-i18n="result.menu"></button>
+            </div>
             <button class="btn primary" id="btn-next"></button>
-            <button class="btn secondary" id="btn-share" data-i18n="result.share" hidden></button>
-            <button class="btn ghost" id="btn-to-archive" data-i18n="nav.archive" hidden></button>
-            <button class="btn ghost" id="btn-home" data-i18n="result.menu"></button>
           </div>
           <p class="toast" id="toast" aria-live="polite"></p>
         </div>
